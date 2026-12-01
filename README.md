@@ -119,7 +119,7 @@ The FastAPI server serves both the REST API and the web frontend (`static/index.
 python -m uvicorn src.api:app --reload --port 8000
 ```
 
-Open **`http://localhost:8000`** in your browser.
+**Working prototype (local):** [http://localhost:8000](http://localhost:8000). This address is available only on the machine running the server; it is not a public deployment.
 
 ### 2. CLI Usage (Optional)
 
