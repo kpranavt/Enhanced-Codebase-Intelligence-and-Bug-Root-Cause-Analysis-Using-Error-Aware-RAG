@@ -1,0 +1,72 @@
+[
+  {
+    "id": "invalid-token",
+    "title": "Invalid session token",
+    "description": "Users with a bad token are rejected. I need the function that catches invalid JWT tokens.",
+    "error_message": "Signature verification failed",
+    "exception_type": "InvalidTokenError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 10, in auth_required\n    session_manager.validate_session_token(token)\n  File \"auth/session.py\", line 25, in validate_session_token\n    payload = jwt.decode(token, SECRET_KEY, algorithms=[\"HS256\"])\njwt.InvalidTokenError: Signature verification failed",
+    "gold_files": ["auth/session.py"],
+    "gold_functions": ["validate_session_token"]
+  },
+  {
+    "id": "unauthorized-middleware",
+    "title": "Missing Authorization header",
+    "description": "Requests without an Authorization header are rejected.",
+    "error_message": "Unauthorized",
+    "exception_type": "PermissionError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 11, in auth_required\n    raise PermissionError(\"Unauthorized\")\nPermissionError: Unauthorized",
+    "gold_files": ["api/middleware.py"],
+    "gold_functions": ["auth_required"]
+  },
+  {
+    "id": "null-store",
+    "title": "Session store is missing",
+    "description": "Validating a token crashes because the session store is None.",
+    "error_message": "NoneType object has no attribute get",
+    "exception_type": "AttributeError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"auth/session.py\", line 28, in validate_session_token\n    return self.store.get(payload[\"user_id\"]) is not None\nAttributeError: 'NoneType' object has no attribute 'get'",
+    "gold_files": ["auth/session.py"],
+    "gold_functions": ["validate_session_token"]
+  },
+  {
+    "id": "password-hash",
+    "title": "Password hashing",
+    "description": "Where is hash_password implemented?",
+    "error_message": "",
+    "exception_type": "",
+    "stack_trace": "",
+    "gold_files": ["auth/session.py"],
+    "gold_functions": ["hash_password"]
+  },
+  {
+    "id": "vague-stack",
+    "title": "Request failure",
+    "description": "The request fails.",
+    "error_message": "Signature verification failed",
+    "exception_type": "InvalidTokenError",
+    "stack_trace": "File \"auth/session.py\", line 25, in validate_session_token\nInvalidTokenError: Signature verification failed",
+    "gold_files": ["auth/session.py"],
+    "gold_functions": ["validate_session_token"]
+  },
+  {
+    "id": "token-creation-secret",
+    "title": "JWT encoding error in create_session",
+    "description": "Creating a signed session token fails when encoding the payload with HS256.",
+    "error_message": "TypeError: Object of type bytes is not JSON serializable",
+    "exception_type": "TypeError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"auth/session.py\", line 20, in create_session\n    return jwt.encode(payload, SECRET_KEY, algorithm=\"HS256\")\nTypeError: Object of type bytes is not JSON serializable",
+    "gold_files": ["auth/session.py"],
+    "gold_functions": ["create_session"]
+  },
+  {
+    "id": "middleware-no-header",
+    "title": "Authorization header check crashes on missing headers",
+    "description": "Incoming request lacks headers dictionary when middleware checks Authorization.",
+    "error_message": "'NoneType' object has no attribute 'get'",
+    "exception_type": "AttributeError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 9, in auth_required\n    token = request.headers.get(\"Authorization\")\nAttributeError: 'NoneType' object has no attribute 'get'",
+    "gold_files": ["api/middleware.py"],
+    "gold_functions": ["auth_required"]
+  }
+]

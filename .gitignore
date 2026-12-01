@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+chroma_db/
+_cloned_repos/
+data/
+*.egg-info/
+.pytest_cache/
+test_chroma_db/
+.DS_Store
