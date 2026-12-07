@@ -25,15 +25,13 @@ window.CodeLens = window.CodeLens || {};
     const [dashboard, setDashboard] = useState(null);
     const [repos, setRepos] = useState([]);
     const [activeRepoId, setActiveRepoId] = useState(() => localStorage.getItem("codelens_active_repo") || "");
-    const [settingsSummary, setSettingsSummary] = useState(null);
 
     const refreshData = async () => {
       try {
-        const [dash, settings] = await Promise.all([ns.api.dashboard(), ns.api.getSettings()]);
+        const dash = await ns.api.dashboard();
         setDashboard(dash);
         const repoList = dash.repositories || [];
         setRepos(repoList);
-        setSettingsSummary(settings);
         if (!activeRepoId || !repoList.some((r) => r.id === activeRepoId)) {
           const firstReady = repoList.find((r) => r.status === "ready") || repoList[0];
           if (firstReady) {
@@ -119,24 +117,6 @@ window.CodeLens = window.CodeLens || {};
             })}
           </nav>
 
-          <div className="p-4 border-t border-slate-800/80 text-[11px] font-mono text-slate-400 space-y-1">
-            {settingsSummary && (
-              <>
-                <div className="flex justify-between">
-                  <span>Embedder:</span>
-                  <span className="text-slate-200">{settingsSummary.effective_embedding_backend}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>LLM:</span>
-                  <span className={settingsSummary.anthropic_api_key_configured || settingsSummary.openai_api_key_configured ? "text-emerald-400" : "text-amber-400"}>
-                    {settingsSummary.anthropic_api_key_configured || settingsSummary.openai_api_key_configured
-                      ? settingsSummary.effective_llm_provider
-                      : "evidence-only"}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
         </aside>
 
         {mobileNav && (

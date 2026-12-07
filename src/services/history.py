@@ -84,7 +84,7 @@ def list_bugs(repo_id: str | None = None) -> list[dict]:
             "most_likely_symbol": item.get("most_likely_symbol"),
             "confidence": item.get("confidence"),
             "confidence_label": item.get("confidence_label"),
-            "llm_used": item.get("llm_used"),
+            "ai_explanation": item.get("ai_explanation", item.get("llm_used")),
             "at": item.get("created_at"),
         })
     return brief

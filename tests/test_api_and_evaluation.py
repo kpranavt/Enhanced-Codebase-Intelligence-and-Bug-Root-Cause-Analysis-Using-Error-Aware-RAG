@@ -70,8 +70,8 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
 
     monkeypatch.setenv("CODEBASE_RAG_DATA", str(data_root))
     monkeypatch.setenv("REPO_ALLOW_ROOTS", str(tmp_path))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    # Empty (not deleted) so load_dotenv() cannot pull a real key from .env.
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
 
     with TestClient(app) as client:
         # Static UI & health
@@ -105,7 +105,9 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
         assert up_res.status_code == 200
         empty_id = up_res.json()["id"]
         assert client.post(f"/api/repositories/{empty_id}/index").status_code == 200
-        for _ in range(30):
+        # Indexing loads the embedding model even for an empty repo (several seconds).
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
             st = client.get(f"/api/repositories/{empty_id}/index-status").json()
             if st["status"] in {"ready", "completed", "failed", "cancelled"}:
                 break
@@ -158,7 +160,7 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
         chat_res = client.post("/api/chat", json={"repo_id": repo_id, "question": "what calls validate_session_token"})
         assert chat_res.status_code == 200
         chat_data = chat_res.json()
-        assert chat_data["llm_used"] is False
+        assert chat_data["ai_explanation"] is False
         assert len(chat_data["chunks"]) >= 1
         assert len(client.get("/api/chat/history", params={"repo_id": repo_id}).json()["messages"]) == 1
         assert client.delete("/api/chat/history", params={"repo_id": repo_id}).json()["deleted"] == 1
@@ -183,17 +185,21 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
         bug_data = bug_res.json()
         assert bug_data["most_likely_file"] == "auth/session.py"
         assert bug_data["most_likely_symbol"] == "validate_session_token"
-        assert bug_data["llm_used"] is False
+        assert bug_data["ai_explanation"] is False
         assert len(client.get("/api/bugs/history", params={"repo_id": repo_id}).json()["reports"]) == 1
         assert client.get(f"/api/bugs/{bug_data['id']}").status_code == 200
 
         # Settings security & updates
         settings_get = client.get("/api/settings").json()
-        assert settings_get["anthropic_api_key_configured"] is False
-        assert client.put("/api/settings", json={"anthropic_api_key": "sk-secret"}).status_code == 400
-        settings_put = client.put("/api/settings", json={"top_k": 8, "llm_provider": "openai"}).json()
+        assert not any("key" in name.lower() for name in settings_get)
+        # The model is fixed server-side; no LLM choices are exposed or editable.
+        assert not any(name in settings_get for name in ("llm_provider", "llm_model", "temperature", "max_tokens"))
+        # API keys are never accepted or echoed through the settings API.
+        client.put("/api/settings", json={"google_api_key": "secret-value"})
+        assert "secret-value" not in client.get("/api/settings").text
+        settings_put = client.put("/api/settings", json={"top_k": 8, "llm_provider": "openai", "llm_model": "x"}).json()
         assert settings_put["top_k"] == 8
-        assert settings_put["llm_provider"] == "openai"
+        assert "llm_provider" not in settings_put and "llm_model" not in settings_put
 
         # Evaluation run & comparison
         ev_run = client.post("/api/evaluation/run").json()
@@ -208,7 +214,8 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
         gone_id = client.post("/api/repositories", json={"path": str(gone_dir)}).json()["id"]
         gone_dir.rmdir()
         client.post(f"/api/repositories/{gone_id}/index")
-        for _ in range(30):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
             st_gone = client.get(f"/api/repositories/{gone_id}/index-status").json()
             if st_gone["status"] in {"completed", "failed", "cancelled"}:
                 break

@@ -435,7 +435,6 @@ window.CodeLens = window.CodeLens || {};
     const [messages, setMessages] = useState([]);
     const [question, setQuestion] = useState("");
     const [topK, setTopK] = useState(6);
-    const [noLlm, setNoLlm] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const bottomRef = useRef(null);
@@ -487,7 +486,6 @@ window.CodeLens = window.CodeLens || {};
           repo_id: activeRepo.id,
           question: text,
           top_k: topK,
-          no_llm: noLlm,
         });
         setMessages((prev) => [...prev, saved]);
       } catch (err) {
@@ -517,10 +515,6 @@ window.CodeLens = window.CodeLens || {};
             <Badge tone="indigo">{activeRepo.name}</Badge>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="flex items-center gap-1.5 text-slate-400 cursor-pointer">
-              <input type="checkbox" checked={noLlm} onChange={(e) => setNoLlm(e.target.checked)} className="rounded bg-slate-800 border-slate-700" />
-              Retrieval-only
-            </label>
             <div className="flex items-center gap-1.5 text-slate-400 font-mono">
               <span>top_k:</span>
               <select value={topK} onChange={(e) => setTopK(Number(e.target.value))} className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200">
@@ -566,12 +560,12 @@ window.CodeLens = window.CodeLens || {};
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="purple">{(m.retrieval_strategy || "hybrid").toUpperCase()}</Badge>
-                      <Badge tone={m.llm_used ? "emerald" : "slate"}>{m.llm_used ? "LLM Synthesized" : "Retrieved Evidence"}</Badge>
+                      <Badge tone={(m.ai_explanation ?? m.llm_used) ? "emerald" : "slate"}>{(m.ai_explanation ?? m.llm_used) ? "Explained with Evidence" : "Retrieved Evidence"}</Badge>
                     </div>
                     <span className="text-[11px] font-mono text-slate-400">{(m.chunks || []).length} citations</span>
                   </div>
                   {m.note && <div className="text-[11px] font-mono text-slate-400">{m.note}</div>}
-                  <MarkdownBlock content={m.answer} />
+                  <MarkdownBlock content={(m.answer || "").trim()} />
                   {m.chunks && m.chunks.length > 0 && (
                     <div className="pt-3 border-t border-slate-800 space-y-2">
                       <div className="text-xs font-semibold text-slate-300">Retrieved Code Evidence</div>

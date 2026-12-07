@@ -26,22 +26,19 @@ DEFAULT_WEIGHTS = {
 }
 
 DEFAULT_SETTINGS = {
-    "llm_provider": "",
-    "llm_model": "claude-sonnet-4-6",
-    "temperature": 0.2,
-    "max_tokens": 1400,
     "top_k": 6,
     "expansion_depth": 1,
     "max_related_functions": 6,
     "max_context_chunks": 12,
     "max_context_tokens": 6000,
-    "embedding_backend": "",
+    "embedding_backend": "local",
     "local_embedding_model": "",
-    "openai_embedding_model": "",
     "ranking_weights": DEFAULT_WEIGHTS,
 }
 
-SECRET_FIELDS = {"anthropic_api_key", "openai_api_key", "api_key", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+SECRET_FIELDS = {
+    "api_key", "GOOGLE_API_KEY", "google_api_key",
+}
 
 
 def settings_path() -> Path:
@@ -71,6 +68,8 @@ def get_settings() -> dict:
                 if name in raw_weights:
                     weights[name] = float(raw_weights[name])
         merged["ranking_weights"] = weights
+        if merged.get("embedding_backend") != "local":
+            merged["embedding_backend"] = "local"
         return merged
 
 
@@ -115,33 +114,16 @@ def update_settings(patch: dict) -> dict:
 
 
 def public_settings() -> dict:
-    """Settings plus non-secret status flags for the UI."""
+    """Public settings without revealing whether a secret is configured."""
     settings = get_settings()
     backend = settings.get("embedding_backend") or os.getenv("EMBEDDING_BACKEND", "local")
-    has_anthropic = bool(os.getenv("ANTHROPIC_API_KEY"))
-    has_openai = bool(os.getenv("OPENAI_API_KEY"))
-    explicit_provider = (settings.get("llm_provider") or os.getenv("LLM_PROVIDER", "")).strip().lower()
-    model_name = (settings.get("llm_model") or "").lower()
-    if explicit_provider in {"anthropic", "openai"}:
-        effective_provider = explicit_provider
-    elif model_name.startswith(("gpt-", "o1", "o3", "o4")) and has_openai:
-        effective_provider = "openai"
-    elif has_anthropic:
-        effective_provider = "anthropic"
-    elif has_openai:
-        effective_provider = "openai"
-    else:
-        effective_provider = "anthropic"
+    if backend != "local":
+        backend = "local"
     return {
         **settings,
-        "effective_llm_provider": effective_provider,
         "effective_embedding_backend": backend,
         "effective_local_embedding_model": settings.get("local_embedding_model")
         or os.getenv("LOCAL_EMBEDDING_MODEL", "all-MiniLM-L6-v2"),
-        "effective_openai_embedding_model": settings.get("openai_embedding_model")
-        or os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
-        "anthropic_api_key_configured": has_anthropic,
-        "openai_api_key_configured": has_openai,
     }
 
 
@@ -163,7 +145,6 @@ def normalize_weights(weights: dict | None = None) -> dict[str, float]:
 
 def _coerce(key: str, value):
     integers = {
-        "max_tokens",
         "top_k",
         "expansion_depth",
         "max_related_functions",
@@ -173,7 +154,6 @@ def _coerce(key: str, value):
     if key in integers:
         number = int(value)
         bounds = {
-            "max_tokens": (128, 8000),
             "top_k": (1, 20),
             "expansion_depth": (0, 3),
             "max_related_functions": (0, 20),
@@ -184,22 +164,12 @@ def _coerce(key: str, value):
         if not low <= number <= high:
             raise ValueError(f"{key} must be between {low} and {high}")
         return number
-    if key == "temperature":
-        number = float(value)
-        if not 0 <= number <= 1:
-            raise ValueError("temperature must be between 0 and 1")
-        return number
     if key == "embedding_backend":
         text = str(value).strip().lower()
-        if text not in {"", "local", "openai"}:
-            raise ValueError("embedding_backend must be 'local', 'openai', or empty")
+        if text not in {"", "local"}:
+            raise ValueError("embedding_backend must be 'local' or empty")
         return text
-    if key == "llm_provider":
-        text = str(value).strip().lower()
-        if text not in {"", "anthropic", "openai"}:
-            raise ValueError("llm_provider must be 'anthropic', 'openai', or empty")
-        return text
-    if key in {"llm_model", "local_embedding_model", "openai_embedding_model"}:
+    if key == "local_embedding_model":
         text = str(value).strip()
         if len(text) > 120:
             raise ValueError(f"{key} is too long")

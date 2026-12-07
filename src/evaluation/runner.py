@@ -79,7 +79,7 @@ def run_evaluation(
     per_case = []
     for case in cases:
         baseline = _baseline_hits(chunks, case)
-        proposed = analyze_bug(_bug_input(case), chunks, retriever=active_retriever, use_llm=False, retrieval_note=semantic_note)
+        proposed = analyze_bug(_bug_input(case), chunks, retriever=active_retriever, explain=False, retrieval_note=semantic_note)
         per_case.append({
             "id": case["id"],
             "title": case.get("title") or case["id"],

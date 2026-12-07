@@ -12,7 +12,8 @@ from src.diagnosis.models import BugInput
 from src.diagnosis.query_enrichment import build_enriched_query
 from src.diagnosis.ranker import rank_locations
 from src.diagnosis.report import apply_llm_narrative, build_citations, build_report_fields, snippet
-from src.diagnosis.report_llm import llm_available, synthesize_bug_narrative
+from src.diagnosis.report_llm import synthesize_bug_narrative
+from src.synthesis.llm import explanation_available
 from src.parsing.chunker import CodeChunk
 from src.retrieval.symbol_index import SymbolIndex
 from src.services.settings import get_settings
@@ -25,7 +26,7 @@ def analyze_bug(
     chunks: list[CodeChunk],
     *,
     retriever=None,
-    use_llm: bool = True,
+    explain: bool = True,
     retrieval_note: str | None = None,
     weights: dict | None = None,
 ) -> dict:
@@ -65,28 +66,17 @@ def analyze_bug(
         "Expanded callers and callees" if int(settings["expansion_depth"]) > 0 else "Skipped dependency expansion",
         "Composed the report from retrieved evidence",
     ]
-    provider = str(settings.get("llm_provider") or "")
-    model = str(settings["llm_model"])
-    fields["llm_used"] = False
-    if use_llm and llm_available(provider=provider, model=model) and direct:
+    fields["ai_explanation"] = False
+    if explain and explanation_available() and direct:
         try:
-            narrative = synthesize_bug_narrative(
-                fields,
-                model=model,
-                temperature=float(settings["temperature"]),
-                max_tokens=int(settings["max_tokens"]),
-                provider=provider,
-            )
+            narrative = synthesize_bug_narrative(fields)
             fields = apply_llm_narrative(fields, narrative, {item.chunk_id for item in direct})
-            fields["llm_used"] = True
-            stages.append("Asked the language model to explain the retrieved evidence")
-        except Exception as exc:
-            logger.exception("Bug-report synthesis failed")
-            fields.setdefault("assumptions", []).append(f"Language model synthesis failed ({exc}). The ranking report is shown instead.")
-            stages.append("Language model synthesis failed; kept the evidence report")
-    elif use_llm and not llm_available(provider=provider, model=model):
-        stages.append("Skipped language model synthesis because no LLM API key is configured")
-
+            fields["ai_explanation"] = True
+            stages.append("Generated an explanation grounded in the retrieved evidence")
+        except Exception:
+            logger.exception("Bug-report explanation failed")
+            fields.setdefault("assumptions", []).append("The AI explanation could not be generated, so the ranking report is shown instead.")
+            stages.append("Explanation unavailable; kept the evidence report")
     fields["stages"] = stages
     fields["id"] = uuid.uuid4().hex[:12]
     fields["title"] = bug.title

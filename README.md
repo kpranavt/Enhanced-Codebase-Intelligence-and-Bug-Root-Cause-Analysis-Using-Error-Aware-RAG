@@ -27,7 +27,7 @@ The base repository already provides:
 - Repository ingestion (`src/ingestion/repo_loader.py`)
 - Tree-sitter AST-based structural chunking (`src/parsing/chunker.py`, `src/parsing/language_registry.py`) for Python, JavaScript, TypeScript, Go, and Java
 - Static call-graph generation (`src/parsing/call_graph.py`)
-- Local (`sentence-transformers`) and OpenAI embeddings (`src/indexing/embeddings.py`) + ChromaDB vector storage (`src/indexing/vector_store.py`)
+- Local `sentence-transformers` embeddings (`src/indexing/embeddings.py`) + ChromaDB vector storage (`src/indexing/vector_store.py`)
 - BM25 keyword/symbol index (`src/retrieval/symbol_index.py`)
 - Query classification (`src/retrieval/query_classifier.py`) & hybrid retrieval (`src/retrieval/retriever.py`)
 - Grounded codebase Q&A synthesis (`src/synthesis/llm.py`)
@@ -36,7 +36,7 @@ The base repository already provides:
 - Only exposed a minimal legacy API (`POST /api/index`, `POST /api/ask`) and single-page Q&A UI; extended service routers in `src/server/routes.py` were not wired into `src/api.py`.
 - No error-aware bug report parsing, stack-frame line matching, or explainable multi-signal bug location ranking.
 - No Code Explorer, Interactive Architecture Graph, Evaluation UI, or Settings UI.
-- Only supported Anthropic as the LLM provider and relied on `tree-sitter-languages` (which lacked Python 3.14 wheels).
+- Initially lacked an integrated Gemini provider and relied on `tree-sitter-languages` (which lacked Python 3.14 wheels).
 
 ### Proposed System & Innovation
 Our proposed innovation is the **Error-Aware Bug Root-Cause Analysis Pipeline** integrated across backend, evaluation, and UI:
@@ -62,7 +62,7 @@ flowchart TD
     QC --> HR[Hybrid Retriever]
     Emb --> HR
     BM25 --> HR
-    HR --> LLM[Anthropic / OpenAI Synthesis]
+    HR --> LLM[Grounded Gemini Synthesis]
 
     Bug[Bug Report & Stack Trace] --> Parser[Error & Stack Parser]
     Parser --> Enrich[Error-Aware Query Enrichment]
@@ -78,12 +78,12 @@ flowchart TD
 
 - **Dashboard**: Real repository totals (indexed files, functions, classes, chunks), recent activity log, and quick navigation.
 - **Repository Management**: Add local directories, clone public HTTPS GitHub URLs, upload `.zip` archives (with zip-slip & size protection), monitor live indexing stages, cancel indexing, re-index, or delete indexes.
-- **Codebase Chat**: Multi-turn persisted Q&A per repository, retrieval-strategy badges (`symbol`, `module`, `dependency`, `conceptual`, `keyword`), retrieval-only toggle, syntax-highlighted markdown, and expandable code citations.
+- **Codebase Chat**: Multi-turn persisted Q&A per repository, retrieval-strategy badges (`symbol`, `module`, `dependency`, `conceptual`, `keyword`), AI explanations grounded in retrieved code, syntax-highlighted markdown, and expandable code citations.
 - **Bug Analysis Workspace**: Structured bug intake form, live error signal preview (`/api/bugs/parse-error`), pipeline stage tracking, explainable ranking signal breakdown, direct/related code evidence cards, suggested fix & tests, uncertainty separation, and bug history.
 - **Code Explorer**: Searchable file tree and AST symbol browser, line-numbered source viewer, stale-index indicator, and call-graph dependency inspector.
 - **Project Architecture View**: Interactive SVG graph (zoom, pan, node selection, connected-edge highlighting, edge filters for `contains`, `calls`, and cross-file `depends_on`).
 - **Evaluation Dashboard**: On-demand experimental comparison between Baseline BM25 and the Proposed Enhanced System over `evaluation/cases.json` on `examples/sample_repo`.
-- **Settings**: Configure LLM provider (`anthropic` / `openai` / auto), model, embedding backend, `top_k`, dependency depth, context budgets, and ranking weights without exposing API keys.
+- **Settings**: Configure the embedding model, `top_k`, dependency depth, context budgets, and ranking weights. The Gemini explanation model is fixed on the server through `.env`.
 
 ---
 
@@ -92,7 +92,7 @@ flowchart TD
 - **Backend**: Python 3.10–3.14, FastAPI, Uvicorn, Pydantic
 - **Parsing & Static Analysis**: Tree-sitter (`tree-sitter`, `tree-sitter-python`, `tree-sitter-javascript`, `tree-sitter-typescript`, `tree-sitter-go`, `tree-sitter-java`)
 - **Retrieval & Storage**: ChromaDB, `rank-bm25`, `sentence-transformers` (optional local embeddings), JSON persistence (`data/`)
-- **LLM Providers**: Anthropic (`anthropic`), OpenAI (`openai`)
+- **Generative AI**: Google Gemini for code-grounded Q&A and bug-report narrative synthesis
 - **Frontend**: React 18, Tailwind CSS, Highlight.js, Marked.js (served statically via FastAPI)
 - **Testing**: `pytest`, `httpx` / FastAPI `TestClient`
 
@@ -105,8 +105,15 @@ python -m pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` to add `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY` if you want LLM prose synthesis.
-> **Note**: If no LLM API key is set (or `sentence-transformers` is omitted/offline), repository indexing, AST parsing, call graphs, Code Explorer, Architecture Graph, BM25 Codebase Chat, and Bug Localization Ranking continue to function using retrieved code evidence without fabricated prose.
+Put your Gemini API key in `GOOGLE_API_KEY` in the project-root `.env` file. Copy `.env.example` if `.env` does not exist. The key stays on the server and is not returned to the browser. Without a key, retrieval, ranking, and citation-backed evidence still work without generated prose.
+
+### AI/ML Contribution
+
+- **Neural semantic retrieval**: a pretrained `all-MiniLM-L6-v2` sentence-transformer encodes code chunks and questions as vectors; ChromaDB retrieves semantically similar code. This is a pretrained model used for inference, not a model trained from scratch in this project.
+- **Hybrid information retrieval**: BM25 keyword/symbol search complements vector similarity, helping find exact identifiers that embeddings can miss.
+- **Explainable bug localization**: a configurable weighted ranker combines semantic, keyword, stack-frame/line, symbol, file, dependency, and structural signals. This is an explainable scoring method, not a supervised classifier trained on labeled bug data.
+- **Program structure**: Tree-sitter parses source into functions/classes and a static call-graph pass links likely callers and callees. These are program-analysis methods, not learned models.
+- **Generative AI**: Gemini receives retrieved code evidence and writes a grounded explanation or suggested fix. It does not choose the ranked location, and citations remain tied to repository chunks.
 
 ---
 
@@ -128,10 +135,10 @@ python -m uvicorn src.api:app --reload --port 8000
 python -m src.cli index --repo-path ./examples/sample_repo --persist-dir ./chroma_db
 
 # Ask a question
-python -m src.cli ask "what calls validate_session_token" --persist-dir ./chroma_db --no-llm
+python -m src.cli ask "what calls validate_session_token" --persist-dir ./chroma_db --no-explain
 
 # Diagnose a bug
-python -m src.cli diagnose --persist-dir ./chroma_db --title "Null store" --error-message "'NoneType' object has no attribute 'get'" --no-llm --no-semantic
+python -m src.cli diagnose --persist-dir ./chroma_db --title "Null store" --error-message "'NoneType' object has no attribute 'get'" --no-explain --no-semantic
 ```
 
 ---
@@ -179,5 +186,5 @@ Computed metrics include Top-1 Accuracy, Recall@1/5/10, MRR, Precision@1/5/10, C
 ## Limitations & Future Work
 
 - **Static Call Graph**: Uses identifier call-pattern matching rather than full type inference or cross-file import resolution; same-named methods on different classes can produce extra edges.
-- **Embedding Model Availability**: Local semantic embeddings require `sentence-transformers` (and downloading `all-MiniLM-L6-v2` on first run) or an `OPENAI_API_KEY`; without them, retrieval gracefully falls back to BM25 + AST + stack signals.
+- **Embedding Model Availability**: Local semantic embeddings require `sentence-transformers` and a one-time download of `all-MiniLM-L6-v2`; without the package/model, retrieval falls back to BM25 + AST + stack signals.
 - **Future Work**: Import-aware symbol disambiguation, incremental git-diff re-indexing, and larger multi-repository bug localization benchmarks.

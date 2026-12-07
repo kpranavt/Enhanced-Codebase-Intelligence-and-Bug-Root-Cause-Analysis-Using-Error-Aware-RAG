@@ -39,7 +39,6 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     repo_id: str | None = None
     top_k: int | None = Field(default=None, ge=1, le=20)
-    no_llm: bool = False
 
 
 class BugRequest(BaseModel):
@@ -55,10 +54,6 @@ class BugRequest(BaseModel):
 
 
 class SettingsPatch(BaseModel):
-    llm_provider: str | None = None
-    llm_model: str | None = None
-    temperature: float | None = None
-    max_tokens: int | None = None
     top_k: int | None = None
     expansion_depth: int | None = None
     max_related_functions: int | None = None
@@ -66,10 +61,7 @@ class SettingsPatch(BaseModel):
     max_context_tokens: int | None = None
     embedding_backend: str | None = None
     local_embedding_model: str | None = None
-    openai_embedding_model: str | None = None
     ranking_weights: dict | None = None
-    anthropic_api_key: str | None = None
-    openai_api_key: str | None = None
 
 
 def _require_repo(repo_id: str) -> dict:
@@ -342,7 +334,7 @@ def chat(body: ChatRequest):
     repo = _require_repo(repo_id)
     _require_index(repo)
     try:
-        result = answer_question(body.question, Path(repo["persist_dir"]), top_k=body.top_k, no_llm=body.no_llm)
+        result = answer_question(body.question, Path(repo["persist_dir"]), top_k=body.top_k)
     except Exception as exc:
         logger.exception("Chat failed")
         raise HTTPException(status_code=500, detail=f"Could not answer the question: {exc}") from exc
@@ -352,7 +344,7 @@ def chat(body: ChatRequest):
         "answer": result["answer"],
         "retrieval_strategy": result["retrieval_strategy"],
         "note": result["note"],
-        "llm_used": result["llm_used"],
+        "ai_explanation": result["ai_explanation"],
         "chunks": result["chunks"],
     })
     activity.record("chat", f"Asked a question in {repo['name']}.", repo_id=repo["id"])

@@ -168,7 +168,7 @@ def build_report_fields(
         "assumptions": assumptions,
         "alternative_causes": alternatives,
         "suggested_fix": (
-            "A line-level patch was not generated because no language model is configured. "
+            "A line-level patch was not generated because no AI explanation is available. "
             f"Inspect {top.file_path}:{top.start_line}-{top.end_line} ({top.symbol_path}) before changing code."
         ),
         "suggested_fix_kind": "unavailable",

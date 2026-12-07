@@ -201,10 +201,6 @@ window.CodeLens = window.CodeLens || {};
       setError(null);
       try {
         const updated = await ns.api.saveSettings({
-          llm_provider: settings.llm_provider,
-          llm_model: settings.llm_model,
-          temperature: Number(settings.temperature),
-          max_tokens: Number(settings.max_tokens),
           top_k: Number(settings.top_k),
           expansion_depth: Number(settings.expansion_depth),
           max_related_functions: Number(settings.max_related_functions),
@@ -212,7 +208,6 @@ window.CodeLens = window.CodeLens || {};
           max_context_tokens: Number(settings.max_context_tokens),
           embedding_backend: settings.embedding_backend,
           local_embedding_model: settings.local_embedding_model,
-          openai_embedding_model: settings.openai_embedding_model,
           ranking_weights: settings.ranking_weights,
         });
         setSettings(updated);
@@ -232,57 +227,11 @@ window.CodeLens = window.CodeLens || {};
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-slate-100">System &amp; RAG Settings</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                API keys are never stored or returned in browser storage. Configure <span className="font-mono">ANTHROPIC_API_KEY</span> or <span className="font-mono">OPENAI_API_KEY</span> in <span className="font-mono">.env</span>.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Badge tone={settings.anthropic_api_key_configured ? "emerald" : "slate"}>
-                Anthropic Key: {settings.anthropic_api_key_configured ? "Configured" : "Not Set"}
-              </Badge>
-              <Badge tone={settings.openai_api_key_configured ? "emerald" : "slate"}>
-                OpenAI Key: {settings.openai_api_key_configured ? "Configured" : "Not Set"}
-              </Badge>
+              <p className="text-xs text-slate-400 mt-0.5">Retrieval, ranking, and context settings for chat and bug analysis.</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="space-y-1.5">
-              <label className="font-medium text-slate-300">LLM Provider</label>
-              <select
-                value={settings.llm_provider || ""}
-                onChange={(e) => update("llm_provider", e.target.value)}
-                className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100"
-              >
-                <option value="">Auto ({settings.effective_llm_provider})</option>
-                <option value="anthropic">Anthropic (Claude)</option>
-                <option value="openai">OpenAI (GPT)</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="font-medium text-slate-300">LLM Model</label>
-              <input
-                type="text"
-                value={settings.llm_model}
-                onChange={(e) => update("llm_model", e.target.value)}
-                className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="font-medium text-slate-300">Temperature (0–1)</label>
-              <input
-                type="number"
-                step="0.05"
-                min="0"
-                max="1"
-                value={settings.temperature}
-                onChange={(e) => update("temperature", e.target.value)}
-                className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="space-y-1.5">
               <label className="font-medium text-slate-300">Embedding Provider</label>
               <select
@@ -290,9 +239,7 @@ window.CodeLens = window.CodeLens || {};
                 onChange={(e) => update("embedding_backend", e.target.value)}
                 className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-slate-100"
               >
-                <option value="">Default ({settings.effective_embedding_backend})</option>
                 <option value="local">Local (sentence-transformers)</option>
-                <option value="openai">OpenAI Embeddings</option>
               </select>
             </div>
             <div className="space-y-1.5">
@@ -302,16 +249,6 @@ window.CodeLens = window.CodeLens || {};
                 value={settings.local_embedding_model}
                 placeholder={settings.effective_local_embedding_model}
                 onChange={(e) => update("local_embedding_model", e.target.value)}
-                className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="font-medium text-slate-300">OpenAI Embedding Model</label>
-              <input
-                type="text"
-                value={settings.openai_embedding_model}
-                placeholder={settings.effective_openai_embedding_model}
-                onChange={(e) => update("openai_embedding_model", e.target.value)}
                 className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100"
               />
             </div>

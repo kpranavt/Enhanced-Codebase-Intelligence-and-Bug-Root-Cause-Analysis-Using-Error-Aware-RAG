@@ -66,7 +66,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
     print(f"\n[retrieval strategy: {result.query_type}] {result.note}")
     print(f"[{len(result.chunks)} chunks retrieved]\n")
 
-    if args.no_llm:
+    if args.no_explain:
         for c in result.chunks:
             m = c["metadata"]
             print(f"--- {m['file_path']}:{m['start_line']}-{m['end_line']}  ({m['symbol_path']}) ---")
@@ -74,7 +74,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
             print()
         return
 
-    answer = synthesize_answer(args.question, result.chunks, model=args.model)
+    answer = synthesize_answer(args.question, result.chunks)
     print(answer)
 
 
@@ -103,7 +103,7 @@ def cmd_diagnose(args: argparse.Namespace) -> None:
         ),
         chunks,
         retriever=retriever,
-        use_llm=not args.no_llm,
+        explain=not args.no_explain,
         retrieval_note=note,
     )
     print(json.dumps(report, indent=2))
@@ -123,8 +123,7 @@ def main() -> None:
     ask_parser.add_argument("question")
     ask_parser.add_argument("--persist-dir", default="./chroma_db")
     ask_parser.add_argument("--top-k", type=int, default=6)
-    ask_parser.add_argument("--model", default="claude-sonnet-4-6")
-    ask_parser.add_argument("--no-llm", action="store_true", help="Skip LLM synthesis, just print retrieved chunks")
+    ask_parser.add_argument("--no-explain", "--no-llm", dest="no_explain", action="store_true", help="Skip the AI explanation, just print retrieved chunks")
     ask_parser.set_defaults(func=cmd_ask)
 
     diagnose_parser = subparsers.add_parser("diagnose", help="Analyze a bug report against an index")
@@ -137,7 +136,7 @@ def main() -> None:
     diagnose_parser.add_argument("--expected", default="")
     diagnose_parser.add_argument("--actual", default="")
     diagnose_parser.add_argument("--context", default="")
-    diagnose_parser.add_argument("--no-llm", action="store_true")
+    diagnose_parser.add_argument("--no-explain", "--no-llm", dest="no_explain", action="store_true", help="Skip the AI explanation")
     diagnose_parser.add_argument("--no-semantic", action="store_true", help="Skip the embedding model")
     diagnose_parser.set_defaults(func=cmd_diagnose)
 

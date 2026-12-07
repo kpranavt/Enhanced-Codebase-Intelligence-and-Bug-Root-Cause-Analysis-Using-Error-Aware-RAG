@@ -306,8 +306,8 @@ window.CodeLens = window.CodeLens || {};
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                   <h3 className="text-sm font-semibold text-slate-100">A. Bug Overview &amp; B. Error Interpretation</h3>
                   <div className="flex items-center gap-2">
-                    <Badge tone={report.llm_used ? "emerald" : "slate"}>
-                      {report.llm_used ? "LLM + Evidence" : "Evidence Ranking Only"}
+                    <Badge tone={(report.ai_explanation ?? report.llm_used) ? "emerald" : "slate"}>
+                      {(report.ai_explanation ?? report.llm_used) ? "Explained with Evidence" : "Evidence Ranking Only"}
                     </Badge>
                     {report.confidence_label && (
                       <Badge tone={confTone(report.confidence_label)}>

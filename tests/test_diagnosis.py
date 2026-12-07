@@ -143,7 +143,8 @@ def test_dependency_expansion_respects_limits_and_includes_parent_context():
     assert len({item["id"] for item in related}) == len(related)
 
 
-def test_analyze_bug_report_structure_and_hallucination_guard():
+def test_analyze_bug_report_structure_and_hallucination_guard(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
     chunks = _sample_chunks()
     report = analyze_bug(
         BugInput(
@@ -155,7 +156,7 @@ def test_analyze_bug_report_structure_and_hallucination_guard():
         ),
         chunks,
         retriever=None,
-        use_llm=True,  # safely skips or handles missing API key in test env
+        explain=True,  # no key in the test env, so it falls back to the evidence report
     )
     assert report["most_likely_file"] == "auth/session.py"
     assert report["most_likely_symbol"] == "validate_session_token"
@@ -182,18 +183,17 @@ def test_analyze_bug_report_structure_and_hallucination_guard():
     assert "api/middleware.py" in alt_files
 
 
-def test_llm_provider_resolution_respects_keys_and_overrides(monkeypatch):
-    from src.synthesis.llm import resolve_llm_provider
+def test_explanation_uses_gemini_key_from_environment(monkeypatch):
+    from src.synthesis.llm import DEFAULT_GEMINI_MODEL, explanation_available, gemini_model
 
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("LLM_PROVIDER", raising=False)
-    assert resolve_llm_provider() is None
+    # An empty value (not delenv) keeps load_dotenv() from refilling it from .env.
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    assert explanation_available() is False
 
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai")
-    assert resolve_llm_provider() == "openai"
-    assert resolve_llm_provider(provider="anthropic") is None
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-gemini-key")
+    assert explanation_available() is True
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic")
-    assert resolve_llm_provider(provider="anthropic") == "anthropic"
-    assert resolve_llm_provider(model="gpt-4o-mini") == "openai"
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.0-flash")
+    assert gemini_model() == "gemini-2.0-flash"
+    monkeypatch.setenv("GEMINI_MODEL", "gpt-4o")
+    assert gemini_model() == DEFAULT_GEMINI_MODEL

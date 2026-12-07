@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import os
+import logging
 from pathlib import Path
 
 from src.retrieval.symbol_index import SymbolIndex
 from src.services.retrieval_runtime import load_chunks, open_retriever
 from src.services.settings import get_settings
-from src.synthesis.llm import resolve_llm_provider, synthesize_answer
+from src.synthesis.llm import explanation_available, synthesize_answer
+
+logger = logging.getLogger(__name__)
 
 
 def answer_question(
@@ -16,13 +18,10 @@ def answer_question(
     persist_dir: Path,
     *,
     top_k: int | None = None,
-    no_llm: bool = False,
-    model: str | None = None,
+    explain: bool = True,
 ) -> dict:
     settings = get_settings()
     top_k = top_k or int(settings["top_k"])
-    model = model or settings["llm_model"]
-    provider = str(settings.get("llm_provider") or "")
     chunks = load_chunks(persist_dir)
     if not chunks:
         return {
@@ -30,7 +29,7 @@ def answer_question(
             "retrieval_strategy": "none",
             "note": "The chunk cache is empty.",
             "chunks": [],
-            "llm_used": False,
+            "ai_explanation": False,
         }
 
     retriever, note = open_retriever(persist_dir, chunks)
@@ -45,14 +44,7 @@ def answer_question(
         strategy = result.query_type
         note = result.note
 
-    active_provider = resolve_llm_provider(provider=provider, model=model)
-    if no_llm or active_provider is None:
-        notice = ""
-        if active_provider is None and not no_llm:
-            notice = (
-                "\n\nNo LLM API key (ANTHROPIC_API_KEY or OPENAI_API_KEY) is configured, "
-                "so retrieved code evidence is shown below without synthesized prose."
-            )
+    if not explain or not explanation_available():
         summaries = []
         for index, chunk in enumerate(result_chunks, 1):
             meta = chunk["metadata"]
@@ -62,21 +54,15 @@ def answer_question(
             )
         answer = (
             f"Retrieved **{len(result_chunks)}** chunks using the **{strategy}** strategy. {note}"
-            f"{notice}\n\n" + "\n\n".join(summaries)
+            + "\n\n" + "\n\n".join(summaries)
         )
-        llm_used = False
+        ai_explanation = False
     else:
         try:
-            answer = synthesize_answer(
-                question,
-                result_chunks,
-                model=model,
-                temperature=float(settings["temperature"]),
-                max_tokens=int(settings["max_tokens"]),
-                provider=active_provider,
-            )
-            llm_used = True
-        except Exception as exc:
+            answer = synthesize_answer(question, result_chunks)
+            ai_explanation = True
+        except Exception:
+            logger.exception("Chat explanation failed")
             summaries = []
             for index, chunk in enumerate(result_chunks, 1):
                 meta = chunk["metadata"]
@@ -85,15 +71,15 @@ def answer_question(
                     f"(`{meta.get('symbol_path', '')}`)\n```\n{chunk['code'][:1200]}\n```"
                 )
             answer = (
-                f"LLM synthesis failed ({exc}). Retrieved **{len(result_chunks)}** chunks using the **{strategy}** strategy.\n\n"
+                f"AI explanation unavailable. Retrieved **{len(result_chunks)}** chunks using the **{strategy}** strategy.\n\n"
                 + "\n\n".join(summaries)
             )
-            llm_used = False
+            ai_explanation = False
 
     return {
         "answer": answer,
         "retrieval_strategy": strategy,
         "note": note,
         "chunks": result_chunks,
-        "llm_used": llm_used,
+        "ai_explanation": ai_explanation,
     }
