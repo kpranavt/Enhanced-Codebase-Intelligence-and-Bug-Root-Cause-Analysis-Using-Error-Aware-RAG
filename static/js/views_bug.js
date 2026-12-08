@@ -340,7 +340,7 @@ window.CodeLens = window.CodeLens || {};
               <button
                 type="submit"
                 disabled={analyzing}
-                className="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold tracking-wide uppercase bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-white transition"
+                className="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold tracking-wide uppercase bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition"
               >
                 {analyzing ? "Analyzing Root Cause..." : "ANALYZE BUG"}
               </button>

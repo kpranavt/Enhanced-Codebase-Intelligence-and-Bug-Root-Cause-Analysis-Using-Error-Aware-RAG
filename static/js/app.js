@@ -186,7 +186,7 @@ window.CodeLens = window.CodeLens || {};
               </button>
               <button
                 onClick={() => navigate("bugs")}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-500/30 transition"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/40 transition"
               >
                 Analyze Bug
               </button>

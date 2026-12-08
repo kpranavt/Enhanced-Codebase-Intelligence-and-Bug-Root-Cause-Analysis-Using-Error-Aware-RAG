@@ -46,7 +46,7 @@ window.CodeLens = window.CodeLens || {};
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button onClick={() => onNavigate("chat")} className="hero-primary px-4 py-2.5 rounded-lg text-sm font-semibold text-white transition">
-                <span aria-hidden="true">✳</span> Ask AI about this repo <span aria-hidden="true">→</span>
+                <span aria-hidden="true">✳</span> Chat with this repository <span aria-hidden="true">→</span>
               </button>
               <button onClick={() => onNavigate("bugs")} className="hero-secondary px-4 py-2.5 rounded-lg text-sm font-semibold transition">
                 Analyze a bug
@@ -473,6 +473,7 @@ window.CodeLens = window.CodeLens || {};
     const [topK, setTopK] = useState(6);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const transcriptRef = useRef(null);
     const bottomRef = useRef(null);
 
     const loadHistory = async () => {
@@ -493,7 +494,11 @@ window.CodeLens = window.CodeLens || {};
     }, [activeRepo && activeRepo.id]);
 
     useEffect(() => {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      if (messages.length > 0 || loading) {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      } else if (transcriptRef.current) {
+        transcriptRef.current.scrollTop = 0;
+      }
     }, [messages, loading]);
 
     if (!activeRepo || activeRepo.status !== "ready") {
@@ -544,10 +549,10 @@ window.CodeLens = window.CodeLens || {};
     };
 
     const samples = [
-      "Explain the architecture of this project.",
-      "Where is authentication handled?",
-      "What calls validate_session_token?",
-      "Explain the logic in auth/session.py",
+      { icon: "⌘", title: "Understand the architecture", prompt: "Explain the architecture of this project.", group: "Codebase overview" },
+      { icon: "◎", title: "Find an implementation", prompt: "Where is authentication and authorization handled?", group: "Locate code" },
+      { icon: "↗", title: "Trace a call path", prompt: "Trace the callers and callees of an important function.", group: "Dependencies" },
+      { icon: "▤", title: "Explain a file", prompt: "Summarize the responsibilities of a key source file.", group: "File summary" },
     ];
 
     return (
@@ -570,23 +575,37 @@ window.CodeLens = window.CodeLens || {};
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div ref={transcriptRef} className={`flex-1 overflow-y-auto p-5 ${messages.length ? "space-y-5" : ""}`}>
           {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-4">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold text-slate-100">Ask Anything About {activeRepo.name}</h3>
-                <p className="text-xs text-slate-400 max-w-md">
-                  Queries are classified into symbol lookup, module assembly, dependency graph lookup, or hybrid semantic + BM25 search.
+            <div className="chat-empty-state w-full max-w-4xl mx-auto py-5 md:py-8">
+              <div className="chat-welcome-header">
+                <div className="chat-empty-kicker"><span className="status-dot" /> REPOSITORY ASSISTANT</div>
+                <h3 className="text-xl md:text-2xl font-semibold text-slate-100 tracking-tight mt-3">What would you like to understand?</h3>
+                <p className="text-sm text-slate-400 mt-2 max-w-2xl leading-relaxed">
+                  Ask a question about <span className="font-semibold text-slate-200">{activeRepo.name}</span>. Answers are grounded in retrieved source code and include file citations.
                 </p>
+                <div className="chat-capabilities mt-4">
+                  <span>Structure-aware search</span><span>Source citations</span><span>Repository scoped</span>
+                </div>
               </div>
-              <div className="flex flex-wrap justify-center gap-2 max-w-2xl">
+              <div className="chat-prompt-heading mt-7 mb-3">
+                <span className="text-xs font-semibold text-slate-200">Start with a question</span>
+                <span className="text-[11px] text-slate-500">Select a prompt to add it to the composer</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {samples.map((s) => (
                   <button
-                    key={s}
-                    onClick={() => setQuestion(s)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 transition"
+                    key={s.title}
+                    onClick={() => setQuestion(s.prompt)}
+                    className="chat-prompt-card group text-left"
                   >
-                    {s}
+                    <span className="chat-prompt-icon" aria-hidden="true">{s.icon}</span>
+                    <span className="chat-prompt-copy">
+                      <span className="chat-prompt-group">{s.group}</span>
+                      <span className="chat-prompt-title">{s.title}</span>
+                      <span className="chat-prompt-question">{s.prompt}</span>
+                    </span>
+                    <span className="chat-prompt-arrow" aria-hidden="true">↗</span>
                   </button>
                 ))}
               </div>
@@ -635,7 +654,7 @@ window.CodeLens = window.CodeLens || {};
           </div>
         )}
 
-        <form onSubmit={handleSend} className="p-4 border-t border-slate-800 bg-slate-900/70 flex gap-3 items-end">
+        <form onSubmit={handleSend} className="chat-composer p-4 border-t border-slate-800 bg-slate-900/70 flex gap-3 items-end">
           <div className="flex-1 space-y-1">
           <textarea
             rows="2"

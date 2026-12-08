@@ -377,3 +377,178 @@ html, body {
 /* RVCE logo is black line art: show it white on the dark theme. */
 :root:not([data-theme="light"]) .brand-mark img { filter: invert(1) brightness(1.15); }
 :root:not([data-theme="light"]) .brand-mark { background: transparent !important; border-color: rgba(148, 163, 184, 0.25) !important; box-shadow: none !important; }
+
+/* Brand controls use blue consistently across screens. */
+.app-shell button.bg-indigo-600,
+.app-shell button.bg-blue-600 { background-color: #2563a8 !important; }
+.app-shell button.hover\:bg-indigo-500:hover,
+.app-shell button.hover\:bg-blue-500:hover { background-color: #1d4f88 !important; }
+.app-shell button.bg-indigo-600\/90 { background-color: rgba(37, 99, 168, 0.94) !important; }
+.app-shell button[class*="from-indigo-600"][class*="to-purple-600"] {
+  background-image: none !important;
+  background-color: #2563a8 !important;
+}
+.app-shell button[class*="hover:from-indigo-500"]:hover {
+  background-image: none !important;
+  background-color: #1d4f88 !important;
+}
+
+/* The collapsed code evidence header was staying dark in light mode. */
+:root[data-theme="light"] .app-shell .bg-slate-900\/90,
+:root[data-theme="light"] .app-shell .bg-slate-900\/80,
+:root[data-theme="light"] .app-shell .bg-slate-900\/70,
+:root[data-theme="light"] .app-shell .bg-slate-900\/40 {
+  background-color: #f1f5f9 !important;
+}
+:root[data-theme="light"] .app-shell .bg-slate-800.text-slate-300 {
+  background-color: #fff !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Repository labels and status chips need a light surface in light mode. */
+:root[data-theme="light"] .app-shell [class*="bg-slate-800/90"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-800/80"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-800/70"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-800/60"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/95"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/90"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/80"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/70"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/60"],
+:root[data-theme="light"] .app-shell [class*="bg-slate-900/40"],
+:root[data-theme="light"] .app-shell .bg-slate-950 {
+  background-color: #f1f5f9 !important;
+}
+
+/* Use the CodeLens blue accent for interactive and informational UI. */
+.app-shell .bg-indigo-600,
+.app-shell .bg-indigo-600\/90 { background-color: #2563a8 !important; }
+.app-shell .hover\:bg-indigo-500:hover { background-color: #1d4f88 !important; }
+.app-shell .text-indigo-200,
+.app-shell .text-indigo-300,
+.app-shell .text-indigo-400 { color: #60a5e8 !important; }
+.app-shell .border-indigo-500\/30,
+.app-shell .border-indigo-500\/40 { border-color: rgba(76, 143, 207, 0.52) !important; }
+.app-shell .bg-indigo-500\/10,
+.app-shell .bg-indigo-500\/15,
+.app-shell .bg-indigo-600\/20 { background-color: rgba(37, 99, 168, 0.18) !important; }
+.app-shell .text-purple-200,
+.app-shell .text-purple-300 { color: #75b7f2 !important; }
+.app-shell .border-purple-500\/30 { border-color: rgba(76, 143, 207, 0.52) !important; }
+.app-shell .bg-purple-500\/15,
+.app-shell .bg-purple-600\/20 { background-color: rgba(37, 99, 168, 0.18) !important; }
+.app-shell .hover\:bg-purple-600\/30:hover { background-color: rgba(37, 99, 168, 0.28) !important; }
+.app-shell .text-sky-300 { color: #7dd3fc !important; }
+.app-shell .border-sky-500\/30 { border-color: rgba(56, 189, 248, 0.42) !important; }
+.app-shell .bg-sky-500\/15 { background-color: rgba(14, 165, 233, 0.16) !important; }
+.app-shell button.bg-blue-600:disabled,
+.app-shell button.bg-indigo-600:disabled {
+  background-color: #718ba6 !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+:root[data-theme="light"] .app-shell .text-indigo-200,
+:root[data-theme="light"] .app-shell .text-indigo-300,
+:root[data-theme="light"] .app-shell .text-indigo-400,
+:root[data-theme="light"] .app-shell .text-purple-200,
+:root[data-theme="light"] .app-shell .text-purple-300 { color: #245b8f !important; }
+:root[data-theme="light"] .app-shell .bg-indigo-500\/10,
+:root[data-theme="light"] .app-shell .bg-indigo-500\/15,
+:root[data-theme="light"] .app-shell .bg-indigo-600\/20,
+:root[data-theme="light"] .app-shell .bg-purple-500\/15,
+:root[data-theme="light"] .app-shell .bg-purple-600\/20 { background-color: #e8f1fb !important; }
+:root[data-theme="light"] .app-shell .border-indigo-500\/30,
+:root[data-theme="light"] .app-shell .border-indigo-500\/40,
+:root[data-theme="light"] .app-shell .border-purple-500\/30 { border-color: #b8cfe8 !important; }
+:root[data-theme="light"] .app-shell .text-sky-300 { color: #0369a1 !important; }
+:root[data-theme="light"] .app-shell .border-sky-500\/30 { border-color: #a5cfe7 !important; }
+:root[data-theme="light"] .app-shell .bg-sky-500\/15 { background-color: #e3f2fb !important; }
+:root[data-theme="light"] .app-shell .hover\:bg-indigo-500:hover,
+:root[data-theme="light"] .app-shell .hover\:bg-purple-600\/30:hover { background-color: #1d4f88 !important; }
+:root[data-theme="light"] .app-shell .bg-indigo-500,
+:root[data-theme="light"] .app-shell .bg-indigo-400 { background-color: #3977b8 !important; }
+
+/* Chat empty state: a useful landing surface instead of an empty transcript. */
+.chat-empty-state { max-width: 54rem; }
+.chat-welcome-header { padding: 0.15rem 0.1rem 0; }
+.chat-empty-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #8ab9e8;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.chat-empty-kicker .status-dot { width: 0.42rem; height: 0.42rem; }
+.chat-capabilities { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chat-capabilities span {
+  padding: 0.34rem 0.62rem;
+  border: 1px solid rgba(96, 165, 232, 0.24);
+  border-radius: 999px;
+  background: rgba(37, 99, 168, 0.12);
+  color: #a8c9e9;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+.chat-prompt-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.chat-prompt-card {
+  min-height: 7.1rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid #2a3a50;
+  border-radius: 0.8rem;
+  background: linear-gradient(145deg, #121d2e, #101827);
+  text-align: left;
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+.chat-prompt-card:hover {
+  transform: translateY(-1px);
+  border-color: #4b79a9;
+  background: #142238;
+}
+.chat-prompt-icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.6rem;
+  background: rgba(37, 99, 168, 0.2);
+  color: #8ab9e8;
+  font-size: 1rem;
+}
+.chat-prompt-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.24rem; }
+.chat-prompt-group { color: #8ab9e8; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.chat-prompt-title { color: #e2e8f0; font-size: 0.82rem; font-weight: 600; }
+.chat-prompt-question { color: #94a3b8; font-size: 0.72rem; line-height: 1.45; }
+.chat-prompt-arrow { color: #7188a2; font-size: 0.85rem; transition: color 150ms ease, transform 150ms ease; }
+.chat-prompt-card:hover .chat-prompt-arrow { color: #8ab9e8; transform: translate(1px, -1px); }
+.chat-composer { gap: 0.8rem; }
+.chat-composer textarea { min-height: 3.4rem; }
+:root[data-theme="light"] .chat-empty-kicker,
+:root[data-theme="light"] .chat-prompt-group { color: #2d6397; }
+:root[data-theme="light"] .chat-capabilities span { color: #315f89; background: #edf5fc; border-color: #cfe0f1; }
+:root[data-theme="light"] .chat-prompt-card { background: #fff; border-color: #d7e1ec; box-shadow: 0 5px 16px -15px rgba(21, 47, 78, 0.45); }
+:root[data-theme="light"] .chat-prompt-card:hover { background: #f8fbff; border-color: #8eabc9; box-shadow: 0 10px 24px -20px rgba(37, 99, 168, 0.45); }
+:root[data-theme="light"] .chat-prompt-icon { background: #eaf2fb; color: #2e6ca8; }
+:root[data-theme="light"] .chat-prompt-title { color: #1c2a3d; }
+:root[data-theme="light"] .chat-prompt-question { color: #596b80; }
+:root[data-theme="light"] .chat-prompt-arrow { color: #64809c; }
+:root[data-theme="light"] .chat-prompt-card:hover .chat-prompt-arrow { color: #245b8f; }
+:root[data-theme="light"] .chat-composer { background: #f8fafd !important; border-color: #dbe2ec !important; }
+:root[data-theme="light"] .chat-composer textarea { background: #fff !important; border-color: #cbd8e6 !important; }
+@media (max-width: 640px) {
+  .chat-empty-state { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  .chat-prompt-heading { align-items: flex-start; flex-direction: column; gap: 0.25rem; }
+  .chat-prompt-card { min-height: auto; }
+  .chat-capabilities { gap: 0.35rem; }
+  .chat-capabilities span { font-size: 0.62rem; }
+  .chat-composer { align-items: stretch; flex-direction: column; }
+  .chat-composer > button { align-self: flex-end; }
+}
