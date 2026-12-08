@@ -11,8 +11,15 @@ from pathlib import Path
 from src.ingestion.repo_loader import clone_repo
 from src.services.paths import data_dir
 
-GIT_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._-]+)+(?:\.git)?/?$")
+GIT_URL = re.compile(r"^https://(?P<host>[A-Za-z0-9.-]+)/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+?)(?:\.git)?/?$")
+DEFAULT_CLONE_HOSTS = {"github.com", "gitlab.com", "bitbucket.org"}
 MAX_FILES = 4000
+COPY_CHUNK = 1024 * 1024
+
+
+def allowed_clone_hosts() -> set[str]:
+    extra = {h.strip().lower() for h in os.getenv("CLONE_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    return DEFAULT_CLONE_HOSTS | extra
 
 
 def max_zip_bytes() -> int:
@@ -25,10 +32,17 @@ def max_zip_bytes() -> int:
 
 def validate_git_url(url: str) -> str:
     text = (url or "").strip()
-    if not GIT_URL.match(text):
-        raise ValueError("Enter an https Git URL such as https://github.com/org/repo")
-    if any(char in text for char in " ;|&$`<>"):
+    if any(char in text for char in " ;|&$`<>\\'\"\n\r\t@?#%"):
         raise ValueError("The Git URL contains characters that are not allowed")
+    match = GIT_URL.match(text)
+    if not match:
+        raise ValueError("Enter a repository URL like https://github.com/owner/repo")
+    host = match.group("host").lower()
+    if host not in allowed_clone_hosts():
+        hosts = ", ".join(sorted(allowed_clone_hosts()))
+        raise ValueError(f"Only repositories on {hosts} can be cloned")
+    if match.group("owner") in {".", ".."} or match.group("repo") in {".", ".."}:
+        raise ValueError("Enter a repository URL like https://github.com/owner/repo")
     return text.rstrip("/")
 
 
@@ -67,6 +81,7 @@ def _safe_extract(archive_path: Path, dest: Path) -> None:
     dest_resolved = dest.resolve()
     total = 0
     count = 0
+    written = 0
     limit = max_zip_bytes() * 4
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
@@ -83,9 +98,23 @@ def _safe_extract(archive_path: Path, dest: Path) -> None:
             target = (dest_resolved / Path(*parts)).resolve()
             if not str(target).lower().startswith(str(dest_resolved).lower() + os.sep) and target != dest_resolved:
                 raise ValueError("The zip archive contains an unsafe path")
+            # Symbolic links inside an archive could point outside the folder.
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise ValueError("The zip archive contains a symbolic link, which is not allowed")
             target.parent.mkdir(parents=True, exist_ok=True)
+            # Count the bytes actually written: declared sizes can be forged (zip bombs).
+            written_here = 0
             with archive.open(info) as source, open(target, "wb") as output:
-                output.write(source.read())
+                while True:
+                    block = source.read(COPY_CHUNK)
+                    if not block:
+                        break
+                    written_here += len(block)
+                    written += len(block)
+                    if written > limit:
+                        raise ValueError("The zip archive is too large to index")
+                    output.write(block)
 
 
 def _single_root(extracted: Path) -> Path:

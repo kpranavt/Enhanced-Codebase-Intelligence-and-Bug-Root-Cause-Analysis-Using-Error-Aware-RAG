@@ -30,7 +30,10 @@ PATH_RE = re.compile(
     r"(?:[\w.-]+[\\/])+[\w.-]+\.(?:py|js|jsx|ts|tsx|go|java)|[\w.-]+\.(?:py|js|jsx|ts|tsx|go|java)"
 )
 BACKTICK_IDENT = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]*)`")
-SNAKE = re.compile(r"\b[a-z_][a-z0-9_]{2,}\b")
+# Identifiers written in prose: snake_case needs an underscore and lowerCamelCase
+# needs an inner capital, so ordinary English words are not taken as code names.
+SNAKE = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b_[a-z][a-z0-9_]+\b")
+LOWER_CAMEL = re.compile(r"\b[a-z][a-z0-9]+[A-Z][A-Za-z0-9]*\b")
 CAMEL = re.compile(r"\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\b")
 
 EXTERNAL_PATH_MARKERS = (
@@ -121,7 +124,7 @@ def parse_bug(report: BugInput) -> ParsedBug:
             if head and head[0].isupper() and not head.endswith(("Error", "Exception")):
                 classes.append(head)
 
-    for token in SNAKE.findall(prose):
+    for token in SNAKE.findall(prose) + LOWER_CAMEL.findall(prose):
         if token.lower() not in STOPWORDS and token.lower() not in IGNORED_FUNCTIONS:
             functions.append(token)
     functions = _unique(functions)[:20]

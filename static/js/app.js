@@ -2,22 +2,23 @@ window.CodeLens = window.CodeLens || {};
 
 (function (ns) {
   const { useState, useEffect } = React;
-  const { Badge, StatusBadge } = ns.ui;
+  const { Badge, StatusBadge, ToastHost } = ns.ui;
   const { DashboardView, RepositoriesView, ChatView } = ns.viewsCore;
   const { BugAnalysisView } = ns.viewsBug;
   const { CodeExplorerView, ArchitectureView } = ns.viewsExplore;
   const { EvaluationView, SettingsView } = ns.viewsEval;
 
   const NAV_ITEMS = [
-    { id: "dashboard", label: "Dashboard" },
-    { id: "repos", label: "Repositories" },
-    { id: "chat", label: "Codebase Chat" },
-    { id: "bugs", label: "Bug Analysis", highlight: true },
-    { id: "explorer", label: "Code Explorer" },
-    { id: "architecture", label: "Architecture" },
-    { id: "evaluation", label: "Evaluation" },
-    { id: "settings", label: "Settings" },
+    { id: "dashboard", group: "Workflow", icon: "◧", label: "Dashboard", desc: "Overview of your repositories and recent activity." },
+    { id: "repos", group: "Workflow", icon: "▤", label: "Repositories", desc: "Add a repository, then index it so it can be searched." },
+    { id: "bugs", group: "Workflow", icon: "✦", label: "Bug Analysis", highlight: true, desc: "Describe a bug or paste an error to find the likely root cause." },
+    { id: "chat", group: "Workflow", icon: "❝", label: "Codebase Chat", desc: "Ask questions about the code and get answers with sources." },
+    { id: "explorer", group: "Insights", icon: "⌕", label: "Code Explorer", desc: "Browse files and symbols in the indexed repository." },
+    { id: "architecture", group: "Insights", icon: "⬡", label: "Architecture", desc: "See how files and functions depend on each other." },
+    { id: "evaluation", group: "Insights", icon: "▦", label: "Evaluation", desc: "Compare the proposed ranker against the baseline on test cases." },
+    { id: "settings", group: "System", icon: "⚙", label: "Settings", desc: "Tune retrieval and ranking, or reset demo data." },
   ];
+  const NAV_GROUPS = ["Workflow", "Insights", "System"];
 
   function App() {
     const [page, setPage] = useState("dashboard");
@@ -97,24 +98,31 @@ window.CodeLens = window.CodeLens || {};
             </select>
           </div>
 
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-            {NAV_ITEMS.map((item) => {
-              const active = page === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => navigate(item.id)}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium transition flex items-center justify-between ${
-                    active
-                      ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/40"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent"
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {item.highlight && <Badge tone="purple">Core</Badge>}
-                </button>
-              );
-            })}
+          <nav className="flex-1 p-3 overflow-y-auto space-y-4" aria-label="Main">
+            {NAV_GROUPS.map((group) => (
+              <div key={group} className="space-y-1">
+                <div className="px-3 text-[10px] font-mono uppercase tracking-wider text-slate-500">{group}</div>
+                {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
+                  const active = page === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => navigate(item.id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition flex items-center gap-2.5 ${
+                        active
+                          ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/40"
+                          : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent"
+                      }`}
+                    >
+                      <span className="w-4 text-center opacity-80" aria-hidden="true">{item.icon}</span>
+                      <span className="flex-1">{item.label}</span>
+                      {item.highlight && <Badge tone="purple">Core</Badge>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
         </aside>
@@ -161,6 +169,7 @@ window.CodeLens = window.CodeLens || {};
           </header>
 
           <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">
+            <p className="text-xs text-slate-400 mb-4">{NAV_ITEMS.find((n) => n.id === page)?.desc}</p>
             {page === "dashboard" && (
               <DashboardView
                 dashboard={dashboard}
@@ -185,6 +194,7 @@ window.CodeLens = window.CodeLens || {};
             {page === "settings" && <SettingsView />}
           </main>
         </div>
+        <ToastHost />
       </div>
     );
   }

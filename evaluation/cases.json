@@ -6,8 +6,12 @@
     "error_message": "Signature verification failed",
     "exception_type": "InvalidTokenError",
     "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 10, in auth_required\n    session_manager.validate_session_token(token)\n  File \"auth/session.py\", line 25, in validate_session_token\n    payload = jwt.decode(token, SECRET_KEY, algorithms=[\"HS256\"])\njwt.InvalidTokenError: Signature verification failed",
-    "gold_files": ["auth/session.py"],
-    "gold_functions": ["validate_session_token"]
+    "gold_files": [
+      "auth/session.py"
+    ],
+    "gold_functions": [
+      "validate_session_token"
+    ]
   },
   {
     "id": "unauthorized-middleware",
@@ -16,8 +20,12 @@
     "error_message": "Unauthorized",
     "exception_type": "PermissionError",
     "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 11, in auth_required\n    raise PermissionError(\"Unauthorized\")\nPermissionError: Unauthorized",
-    "gold_files": ["api/middleware.py"],
-    "gold_functions": ["auth_required"]
+    "gold_files": [
+      "api/middleware.py"
+    ],
+    "gold_functions": [
+      "auth_required"
+    ]
   },
   {
     "id": "null-store",
@@ -26,8 +34,12 @@
     "error_message": "NoneType object has no attribute get",
     "exception_type": "AttributeError",
     "stack_trace": "Traceback (most recent call last):\n  File \"auth/session.py\", line 28, in validate_session_token\n    return self.store.get(payload[\"user_id\"]) is not None\nAttributeError: 'NoneType' object has no attribute 'get'",
-    "gold_files": ["auth/session.py"],
-    "gold_functions": ["validate_session_token"]
+    "gold_files": [
+      "auth/session.py"
+    ],
+    "gold_functions": [
+      "validate_session_token"
+    ]
   },
   {
     "id": "password-hash",
@@ -36,8 +48,12 @@
     "error_message": "",
     "exception_type": "",
     "stack_trace": "",
-    "gold_files": ["auth/session.py"],
-    "gold_functions": ["hash_password"]
+    "gold_files": [
+      "auth/session.py"
+    ],
+    "gold_functions": [
+      "hash_password"
+    ]
   },
   {
     "id": "vague-stack",
@@ -46,8 +62,12 @@
     "error_message": "Signature verification failed",
     "exception_type": "InvalidTokenError",
     "stack_trace": "File \"auth/session.py\", line 25, in validate_session_token\nInvalidTokenError: Signature verification failed",
-    "gold_files": ["auth/session.py"],
-    "gold_functions": ["validate_session_token"]
+    "gold_files": [
+      "auth/session.py"
+    ],
+    "gold_functions": [
+      "validate_session_token"
+    ]
   },
   {
     "id": "token-creation-secret",
@@ -56,8 +76,12 @@
     "error_message": "TypeError: Object of type bytes is not JSON serializable",
     "exception_type": "TypeError",
     "stack_trace": "Traceback (most recent call last):\n  File \"auth/session.py\", line 20, in create_session\n    return jwt.encode(payload, SECRET_KEY, algorithm=\"HS256\")\nTypeError: Object of type bytes is not JSON serializable",
-    "gold_files": ["auth/session.py"],
-    "gold_functions": ["create_session"]
+    "gold_files": [
+      "auth/session.py"
+    ],
+    "gold_functions": [
+      "create_session"
+    ]
   },
   {
     "id": "middleware-no-header",
@@ -66,7 +90,235 @@
     "error_message": "'NoneType' object has no attribute 'get'",
     "exception_type": "AttributeError",
     "stack_trace": "Traceback (most recent call last):\n  File \"api/middleware.py\", line 9, in auth_required\n    token = request.headers.get(\"Authorization\")\nAttributeError: 'NoneType' object has no attribute 'get'",
-    "gold_files": ["api/middleware.py"],
-    "gold_functions": ["auth_required"]
+    "gold_files": [
+      "api/middleware.py"
+    ],
+    "gold_functions": [
+      "auth_required"
+    ]
+  },
+  {
+    "id": "cache-missing-key",
+    "title": "Payment lookup crashes for new customers",
+    "description": "Looking up a payment for a customer who has never paid crashes instead of returning nothing.",
+    "error_message": "'cust-42'",
+    "exception_type": "KeyError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"storage/cache.py\", line 16, in get\n    value, stored_at = self._data[key]\nKeyError: 'cust-42'",
+    "gold_files": [
+      "storage/cache.py"
+    ],
+    "gold_functions": [
+      "get"
+    ]
+  },
+  {
+    "id": "cache-evict-mutation",
+    "title": "Cache cleanup job fails",
+    "description": "The nightly job that removes expired cache entries crashes as soon as one entry has expired.",
+    "error_message": "dictionary changed size during iteration",
+    "exception_type": "RuntimeError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"storage/cache.py\", line 25, in evict_expired\n    for key, (_, stored_at) in self._data.items():\nRuntimeError: dictionary changed size during iteration",
+    "gold_files": [
+      "storage/cache.py"
+    ],
+    "gold_functions": [
+      "evict_expired"
+    ]
+  },
+  {
+    "id": "empty-invoice-average",
+    "title": "Invoice summary crashes for empty invoices",
+    "description": "Opening the summary of an invoice with no line items crashes.",
+    "error_message": "division by zero",
+    "exception_type": "ZeroDivisionError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"billing/invoice.py\", line 26, in average_item_price\n    return sum(item[\"unit_price\"] for item in self.items) / len(self.items)\nZeroDivisionError: division by zero",
+    "gold_files": [
+      "billing/invoice.py"
+    ],
+    "gold_functions": [
+      "average_item_price"
+    ]
+  },
+  {
+    "id": "discount-percent-scale",
+    "title": "100% discount applied instead of 10%",
+    "description": "A customer with a 10 percent discount was charged a negative amount. The discount is stored as 10 rather than 0.10 and the invoice discount calculation multiplies by it directly.",
+    "error_message": "",
+    "exception_type": "",
+    "stack_trace": "",
+    "gold_files": [
+      "billing/invoice.py"
+    ],
+    "gold_functions": [
+      "apply_discount"
+    ]
+  },
+  {
+    "id": "late-fee-grace",
+    "title": "Late fee is charged one period too late",
+    "description": "Invoices paid 45 days late get no late fee. The late_fee periods are rounded down so only full 30-day periods after the grace period count.",
+    "error_message": "",
+    "exception_type": "",
+    "stack_trace": "",
+    "gold_files": [
+      "billing/invoice.py"
+    ],
+    "gold_functions": [
+      "late_fee"
+    ]
+  },
+  {
+    "id": "date-format-parse",
+    "title": "Checkout fails with European dates",
+    "description": "Checkout breaks when the date is sent as 05/03/2026.",
+    "error_message": "time data '05/03/2026' does not match format '%Y-%m-%d'",
+    "exception_type": "ValueError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"orders/service.py\", line 27, in checkout\n    return pay_invoice(self.gateway, invoice, card_token, today, today)\n  File \"billing/payments.py\", line 18, in pay_invoice\n    fee = late_fee(invoice_date, paid_date, total)\n  File \"billing/invoice.py\", line 31, in late_fee\n    days = days_between(invoice_date, paid_date)\n  File \"utils/dates.py\", line 12, in days_between\n    start = parse_date(start)\n  File \"utils/dates.py\", line 6, in parse_date\n    return datetime.strptime(text, \"%Y-%m-%d\")\nValueError: time data '05/03/2026' does not match format '%Y-%m-%d'",
+    "gold_files": [
+      "utils/dates.py"
+    ],
+    "gold_functions": [
+      "parse_date"
+    ]
+  },
+  {
+    "id": "zero-total-charge",
+    "title": "Free orders cannot be checked out",
+    "description": "Orders where every item is free fail at payment.",
+    "error_message": "Charge amount must be positive",
+    "exception_type": "ValueError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"billing/payments.py\", line 19, in pay_invoice\n    receipt = charge_card(gateway, card_token, total + fee)\n  File \"billing/payments.py\", line 10, in charge_card\n    raise ValueError(\"Charge amount must be positive\")\nValueError: Charge amount must be positive",
+    "gold_files": [
+      "billing/payments.py"
+    ],
+    "gold_functions": [
+      "charge_card"
+    ]
+  },
+  {
+    "id": "gateway-missing-transaction",
+    "title": "Gateway response without transaction id",
+    "description": "When the gateway declines a card the charge step crashes instead of reporting a decline.",
+    "error_message": "'transaction_id'",
+    "exception_type": "KeyError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"billing/payments.py\", line 12, in charge_card\n    return {\"id\": response[\"transaction_id\"], \"amount\": amount}\nKeyError: 'transaction_id'",
+    "gold_files": [
+      "billing/payments.py"
+    ],
+    "gold_functions": [
+      "charge_card"
+    ]
+  },
+  {
+    "id": "refund-over-limit",
+    "title": "Refund rejected for full amount",
+    "description": "Refunding the full charge including the late fee is rejected as exceeding the original charge.",
+    "error_message": "Refund exceeds original charge",
+    "exception_type": "ValueError",
+    "stack_trace": "",
+    "gold_files": [
+      "billing/payments.py"
+    ],
+    "gold_functions": [
+      "refund_payment"
+    ]
+  },
+  {
+    "id": "unknown-sku",
+    "title": "Ordering an unknown product crashes",
+    "description": "Adding a SKU that is not in inventory to an order crashes the order service.",
+    "error_message": "'SKU-999'",
+    "exception_type": "KeyError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"orders/service.py\", line 22, in create_order\n    self.reserve_stock(line[\"sku\"], line[\"qty\"])\n  File \"orders/service.py\", line 14, in reserve_stock\n    available = self.inventory[sku]\nKeyError: 'SKU-999'",
+    "gold_files": [
+      "orders/service.py"
+    ],
+    "gold_functions": [
+      "reserve_stock"
+    ]
+  },
+  {
+    "id": "out-of-stock",
+    "title": "Out-of-stock message shown for available items",
+    "description": "Customers see 'Only 0 units left' for an item after another order was cancelled; stock reservation is not released.",
+    "error_message": "Only 0 units of SKU-1 left",
+    "exception_type": "ValueError",
+    "stack_trace": "",
+    "gold_files": [
+      "orders/service.py"
+    ],
+    "gold_functions": [
+      "reserve_stock"
+    ]
+  },
+  {
+    "id": "invoice-missing-qty",
+    "title": "Invoice total fails for imported orders",
+    "description": "Imported orders use 'quantity' instead of 'qty', so computing the invoice subtotal crashes.",
+    "error_message": "'qty'",
+    "exception_type": "KeyError",
+    "stack_trace": "Traceback (most recent call last):\n  File \"billing/invoice.py\", line 22, in total\n    return round(self.apply_discount(self.subtotal()), 2)\n  File \"billing/invoice.py\", line 14, in subtotal\n    return sum(item[\"qty\"] * item[\"unit_price\"] for item in self.items)\nKeyError: 'qty'",
+    "gold_files": [
+      "billing/invoice.py"
+    ],
+    "gold_functions": [
+      "subtotal"
+    ]
+  },
+  {
+    "id": "cart-total-js",
+    "title": "Cart total crashes for products without a price",
+    "description": "The storefront cart total throws when a product has no price object.",
+    "error_message": "Cannot read properties of undefined (reading 'amount')",
+    "exception_type": "TypeError",
+    "stack_trace": "TypeError: Cannot read properties of undefined (reading 'amount')\n    at web/cart.js:22:68\n    at Array.reduce (<anonymous>)\n    at Cart.cartTotal (web/cart.js:22:23)",
+    "gold_files": [
+      "web/cart.js"
+    ],
+    "gold_functions": [
+      "cartTotal"
+    ]
+  },
+  {
+    "id": "cart-duplicate-js",
+    "title": "Removing one item removes all variants",
+    "description": "In the storefront cart, removing a product removes every line with the same SKU, including other sizes.",
+    "error_message": "",
+    "exception_type": "",
+    "stack_trace": "",
+    "gold_files": [
+      "web/cart.js"
+    ],
+    "gold_functions": [
+      "removeItem"
+    ]
+  },
+  {
+    "id": "price-format-currency",
+    "title": "Prices show without currency",
+    "description": "formatPrice throws when currency is undefined for some regions.",
+    "error_message": "Currency code is required with currency style.",
+    "exception_type": "TypeError",
+    "stack_trace": "",
+    "gold_files": [
+      "web/cart.js"
+    ],
+    "gold_functions": [
+      "formatPrice"
+    ]
+  },
+  {
+    "id": "due-date-format",
+    "title": "Invoice due date shows wrong format",
+    "description": "The due date on printed invoices should be ISO formatted (2026-03-05) but shows '05 Mar 2026'.",
+    "error_message": "",
+    "exception_type": "",
+    "stack_trace": "",
+    "gold_files": [
+      "utils/dates.py"
+    ],
+    "gold_functions": [
+      "format_due_date"
+    ]
   }
 ]

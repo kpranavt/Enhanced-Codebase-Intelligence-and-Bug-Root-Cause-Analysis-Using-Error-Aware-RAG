@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
+from src.server.security import ID_RE
 from src.services import activity, explore, history, indexing, registry
 from src.services.paths import assert_allowed_directory, safe_child
 from src.services.qa import answer_question
@@ -17,6 +18,8 @@ from src.services.settings import public_settings, update_settings
 from src.services.sources import clone_github, extract_zip
 
 logger = logging.getLogger(__name__)
+
+MAX_VIEW_BYTES = 2 * 1024 * 1024
 
 dashboard_router = APIRouter(prefix="/api", tags=["dashboard"])
 repo_router = APIRouter(prefix="/api/repositories", tags=["repositories"])
@@ -37,12 +40,12 @@ class CloneRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
-    repo_id: str | None = None
+    repo_id: str | None = Field(default=None, max_length=12)
     top_k: int | None = Field(default=None, ge=1, le=20)
 
 
 class BugRequest(BaseModel):
-    repo_id: str = ""
+    repo_id: str = Field(default="", max_length=12)
     title: str = Field(default="", max_length=200)
     description: str = Field(default="", max_length=20000)
     error_message: str = Field(default="", max_length=8000)
@@ -54,17 +57,19 @@ class BugRequest(BaseModel):
 
 
 class SettingsPatch(BaseModel):
-    top_k: int | None = None
-    expansion_depth: int | None = None
-    max_related_functions: int | None = None
-    max_context_chunks: int | None = None
-    max_context_tokens: int | None = None
-    embedding_backend: str | None = None
-    local_embedding_model: str | None = None
-    ranking_weights: dict | None = None
+    top_k: int | None = Field(default=None, ge=1, le=20)
+    expansion_depth: int | None = Field(default=None, ge=0, le=3)
+    max_related_functions: int | None = Field(default=None, ge=0, le=20)
+    max_context_chunks: int | None = Field(default=None, ge=1, le=30)
+    max_context_tokens: int | None = Field(default=None, ge=500, le=20000)
+    embedding_backend: str | None = Field(default=None, max_length=20)
+    local_embedding_model: str | None = Field(default=None, max_length=120)
+    ranking_weights: dict[str, float] | None = None
 
 
 def _require_repo(repo_id: str) -> dict:
+    if not ID_RE.match(repo_id or ""):
+        raise HTTPException(status_code=404, detail="Repository not found")
     repo = registry.get_repository(repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail="Repository not found")
@@ -89,6 +94,14 @@ def _public_job(job: dict | None) -> dict:
 @dashboard_router.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@dashboard_router.post("/demo/reset")
+def reset_demo_data():
+    """Clear chat history, bug history, and the activity log before a demo."""
+    cleared = history.clear_all()
+    cleared["activity_entries"] = activity.clear()
+    return cleared
 
 
 @dashboard_router.get("/dashboard")
@@ -142,7 +155,7 @@ def clone_repo(body: CloneRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Clone failed")
-        raise HTTPException(status_code=400, detail=f"Could not clone the repository: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Could not clone the repository. Check that the URL is a public repository and try again.") from exc
     existing = registry.find_by_root(str(root))
     if existing:
         return registry.public_repository(existing["id"])
@@ -211,7 +224,7 @@ def index_repo(repo_id: str):
         job_id = indexing.start_job(repo_id)
     except Exception as exc:
         logger.exception("Could not start indexing")
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Could not start indexing. Check the server log for details.") from exc
     return {"job_id": job_id, "repo_id": repo_id}
 
 
@@ -260,13 +273,13 @@ def index_status(repo_id: str):
 
 
 @repo_router.get("/{repo_id}/files")
-def list_files(repo_id: str, q: str = ""):
+def list_files(repo_id: str, q: str = Query(default="", max_length=200)):
     chunks = _require_index(_require_repo(repo_id))
     return {"files": explore.file_index(chunks, q)}
 
 
 @repo_router.get("/{repo_id}/file")
-def read_file(repo_id: str, path: str = Query(min_length=1)):
+def read_file(repo_id: str, path: str = Query(min_length=1, max_length=500)):
     repo = _require_repo(repo_id)
     chunks = _require_index(repo)
     try:
@@ -279,6 +292,8 @@ def read_file(repo_id: str, path: str = Query(min_length=1)):
         raise HTTPException(status_code=404, detail="That file is not in the index")
     if not target.is_file():
         raise HTTPException(status_code=404, detail="The indexed file is no longer on disk")
+    if target.stat().st_size > MAX_VIEW_BYTES:
+        raise HTTPException(status_code=413, detail="This file is too large to display (limit 2 MB).")
     content = target.read_text(encoding="utf-8", errors="replace")
     symbols = [row for row in explore.symbol_index(chunks) if row["file_path"].replace("\\", "/") == normalized]
     indexed_at = repo.get("last_indexed_at")
@@ -300,13 +315,13 @@ def read_file(repo_id: str, path: str = Query(min_length=1)):
 
 
 @repo_router.get("/{repo_id}/symbols")
-def list_symbols(repo_id: str, q: str = ""):
+def list_symbols(repo_id: str, q: str = Query(default="", max_length=200)):
     chunks = _require_index(_require_repo(repo_id))
     return {"symbols": explore.symbol_index(chunks, q)}
 
 
 @repo_router.get("/{repo_id}/dependencies")
-def dependencies(repo_id: str, symbol: str = ""):
+def dependencies(repo_id: str, symbol: str = Query(default="", max_length=300)):
     chunks = _require_index(_require_repo(repo_id))
     return explore.dependencies_for(chunks, symbol)
 
@@ -337,7 +352,7 @@ def chat(body: ChatRequest):
         result = answer_question(body.question, Path(repo["persist_dir"]), top_k=body.top_k)
     except Exception as exc:
         logger.exception("Chat failed")
-        raise HTTPException(status_code=500, detail=f"Could not answer the question: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Could not answer the question. Please try again.") from exc
     saved = history.append_chat({
         "repo_id": repo["id"],
         "question": body.question,
@@ -352,12 +367,12 @@ def chat(body: ChatRequest):
 
 
 @chat_router.get("/history")
-def chat_history(repo_id: str | None = None):
+def chat_history(repo_id: str | None = Query(default=None, max_length=12)):
     return {"messages": history.list_chat(repo_id)}
 
 
 @chat_router.delete("/history")
-def clear_history(repo_id: str | None = None):
+def clear_history(repo_id: str | None = Query(default=None, max_length=12)):
     removed = history.clear_chat(repo_id)
     return {"deleted": removed}
 
@@ -405,7 +420,7 @@ def analyze(body: BugRequest):
         report = analyze_bug(_to_bug(body), chunks, retriever=retriever, retrieval_note=note)
     except Exception as exc:
         logger.exception("Bug analysis failed")
-        raise HTTPException(status_code=500, detail=f"Bug analysis failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Bug analysis failed. Please try again.") from exc
     report["repo_id"] = repo["id"]
     history.save_bug(report)
     activity.record(
@@ -416,13 +431,24 @@ def analyze(body: BugRequest):
     return report
 
 
+@bug_router.get("/samples")
+def bug_samples(repo_id: str = Query(max_length=12)):
+    from src.services.samples import sample_bugs
+
+    repo = _require_repo(repo_id)
+    chunks = _require_index(repo)
+    return {"samples": sample_bugs(repo, chunks)}
+
+
 @bug_router.get("/history")
-def bug_history(repo_id: str | None = None):
+def bug_history(repo_id: str | None = Query(default=None, max_length=12)):
     return {"reports": history.list_bugs(repo_id)}
 
 
 @bug_router.get("/{bug_id}")
 def get_bug(bug_id: str):
+    if not ID_RE.match(bug_id or ""):
+        raise HTTPException(status_code=404, detail="Bug report not found")
     report = history.get_bug(bug_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Bug report not found")
@@ -437,7 +463,7 @@ def run_eval(include_semantic: bool = False):
         result = run_evaluation(include_semantic=include_semantic, results_path=default_results_path())
     except Exception as exc:
         logger.exception("Evaluation failed")
-        raise HTTPException(status_code=500, detail=f"Evaluation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Evaluation failed. Check the server log for details.") from exc
     activity.record("evaluation", "Ran the sample-repository localization comparison.")
     return result
 

@@ -48,3 +48,12 @@ def recent(limit: int = 12) -> list[dict]:
     if not isinstance(items, list):
         return []
     return items[:limit]
+
+
+def clear() -> int:
+    path = _path()
+    with _LOCK:
+        count = len(recent(_MAX))
+        if path.exists():
+            path.write_text("[]", encoding="utf-8")
+    return count

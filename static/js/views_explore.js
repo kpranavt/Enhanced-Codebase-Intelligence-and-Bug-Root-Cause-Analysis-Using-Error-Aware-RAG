@@ -222,60 +222,94 @@ window.CodeLens = window.CodeLens || {};
     const [pan, setPan] = useState({ x: 30, y: 30 });
     const [dragging, setDragging] = useState(false);
     const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+    const [expanded, setExpanded] = useState(() => new Set());
 
     useEffect(() => {
       if (!activeRepo || activeRepo.status !== "ready") return;
+      setExpanded(new Set());
       setLoading(true);
       setError(null);
       ns.api.architecture(activeRepo.id)
         .then((res) => {
           setGraph(res);
-          setSelectedId(res.nodes && res.nodes[0] ? res.nodes[0].id : null);
+          setSelectedId(null);
         })
         .catch((e) => setError(e.message))
         .finally(() => setLoading(false));
     }, [activeRepo && activeRepo.id, activeRepo && activeRepo.status]);
 
-    const layout = useMemo(() => {
-      if (!graph || !graph.nodes || graph.nodes.length === 0) {
-        return { positions: {}, width: 900, height: 520 };
-      }
+    // Files are always shown; a file's classes and functions appear only when it is expanded.
+    const view = useMemo(() => {
+      const empty = { nodes: [], edges: [], positions: {}, childCount: {} };
+      if (!graph || !graph.nodes || graph.nodes.length === 0) return empty;
       const fileNodes = graph.nodes.filter((n) => n.kind === "file");
-      const symNodes = graph.nodes.filter((n) => n.kind !== "file");
-      const positions = {};
-
-      const fileCols = Math.max(1, Math.min(4, fileNodes.length));
-      const colWidth = 280;
-      let maxY = 420;
-
+      const fileIdByPath = {};
+      fileNodes.forEach((f) => { fileIdByPath[f.file_path] = f.id; });
       const byFile = {};
-      symNodes.forEach((s) => {
-        byFile[s.file_path] = byFile[s.file_path] || [];
-        byFile[s.file_path].push(s);
+      graph.nodes.forEach((n) => {
+        if (n.kind === "file") return;
+        (byFile[n.file_path] = byFile[n.file_path] || []).push(n);
       });
+      const childCount = {};
+      fileNodes.forEach((f) => { childCount[f.id] = (byFile[f.file_path] || []).length; });
 
-      fileNodes.forEach((f, idx) => {
-        const col = idx % fileCols;
-        const rowGroup = Math.floor(idx / fileCols);
-        const baseX = 70 + col * colWidth;
-        const baseY = 50 + rowGroup * 260;
-        positions[f.id] = { x: baseX, y: baseY };
-
-        const children = byFile[f.file_path] || [];
-        children.forEach((child, cIdx) => {
-          const cx = baseX + 24 + (cIdx % 2) * 120;
-          const cy = baseY + 64 + Math.floor(cIdx / 2) * 52;
-          positions[child.id] = { x: cx, y: cy };
-          if (cy + 80 > maxY) maxY = cy + 80;
-        });
+      const visible = new Set(fileNodes.map((f) => f.id));
+      fileNodes.forEach((f) => {
+        if (expanded.has(f.id)) (byFile[f.file_path] || []).forEach((c) => visible.add(c.id));
       });
-
-      return {
-        positions,
-        width: Math.max(900, fileCols * colWidth + 120),
-        height: maxY,
+      const nodeById = {};
+      graph.nodes.forEach((n) => { nodeById[n.id] = n; });
+      const lift = (id) => {
+        if (visible.has(id)) return id;
+        const node = nodeById[id];
+        return node ? fileIdByPath[node.file_path] : undefined;
       };
-    }, [graph]);
+      const seen = new Set();
+      const edges = [];
+      (graph.edges || []).forEach((e) => {
+        const from = lift(e.from);
+        const to = lift(e.to);
+        if (!from || !to || from === to) return;
+        const lifted = from !== e.from || to !== e.to;
+        if (lifted && e.kind === "contains") return;
+        const kind = lifted && e.kind === "calls" ? "depends_on" : e.kind;
+        const key = `${from}|${to}|${kind}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        edges.push({ ...e, from, to, kind });
+      });
+
+      const positions = {};
+      const cols = Math.max(1, Math.min(4, fileNodes.length));
+      const colWidth = 290;
+      let y = 40;
+      for (let start = 0; start < fileNodes.length; start += cols) {
+        const row = fileNodes.slice(start, start + cols);
+        let rowHeight = 90;
+        row.forEach((f, col) => {
+          const baseX = 40 + col * colWidth;
+          positions[f.id] = { x: baseX, y };
+          if (expanded.has(f.id)) {
+            const children = byFile[f.file_path] || [];
+            children.forEach((child, i) => {
+              positions[child.id] = { x: baseX + 12 + (i % 2) * 124, y: y + 56 + Math.floor(i / 2) * 44 };
+            });
+            rowHeight = Math.max(rowHeight, 90 + Math.ceil(children.length / 2) * 44);
+          }
+        });
+        y += rowHeight;
+      }
+      const nodes = graph.nodes.filter((n) => visible.has(n.id));
+      return { nodes, edges, positions, childCount };
+    }, [graph, expanded]);
+
+    const toggleFile = (id) => {
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+      });
+    };
 
     if (!activeRepo || activeRepo.status !== "ready") {
       return (
@@ -301,7 +335,8 @@ window.CodeLens = window.CodeLens || {};
       return <EmptyState title="No Architecture Symbols Found" description="This repository index has no parsed AST symbols to render." />;
     }
 
-    const visibleEdges = (graph.edges || []).filter((e) => {
+    const layout = view;
+    const visibleEdges = view.edges.filter((e) => {
       if (e.kind === "contains") return showContains;
       if (e.kind === "calls") return showCalls;
       if (e.kind === "depends_on") return showDepends;
@@ -341,6 +376,7 @@ window.CodeLens = window.CodeLens || {};
               <Badge tone="slate">{graph.file_count || 0} files</Badge>
               <Badge tone="indigo">{graph.shown_symbols} symbols</Badge>
               {graph.truncated && <Badge tone="amber">Showing top {graph.shown_symbols} of {graph.symbol_count}</Badge>}
+              <span className="text-slate-500">Click a file to show its classes and functions</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-1 text-slate-300 cursor-pointer">
@@ -360,6 +396,8 @@ window.CodeLens = window.CodeLens || {};
                 <span className="px-1.5 text-slate-300">{Math.round(zoom * 100)}%</span>
                 <button onClick={() => setZoom((z) => Math.min(2.2, z + 0.15))} className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700">+</button>
                 <button onClick={() => { setZoom(1); setPan({ x: 30, y: 30 }); }} className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700">Reset</button>
+                <button onClick={() => setExpanded(new Set(graph.nodes.filter((n) => n.kind === "file").map((n) => n.id)))} className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700">Expand all</button>
+                <button onClick={() => setExpanded(new Set())} className="px-2 py-0.5 bg-slate-800 rounded border border-slate-700">Collapse</button>
               </div>
             </div>
           </div>
@@ -399,9 +437,9 @@ window.CodeLens = window.CodeLens || {};
                   return (
                     <line
                       key={idx}
-                      x1={p1.x + 50}
+                      x1={p1.x + 58}
                       y1={p1.y + 16}
-                      x2={p2.x + 50}
+                      x2={p2.x + 58}
                       y2={p2.y + 16}
                       stroke={edgeColor(edge.kind)}
                       strokeWidth={edge.kind === "contains" ? 1 : 1.75}
@@ -411,13 +449,17 @@ window.CodeLens = window.CodeLens || {};
                     />
                   );
                 })}
-                {graph.nodes.map((node) => {
+                {view.nodes.map((node) => {
                   const pos = layout.positions[node.id];
                   if (!pos) return null;
                   const isSelected = node.id === selectedId;
                   const isConnected = connectedIds.has(node.id);
                   const faded = selectedId && !isConnected;
-                  const label = node.label.length > 22 ? node.label.slice(0, 20) + "…" : node.label;
+                  const isFile = node.kind === "file";
+                  const maxChars = isFile ? 26 : 15;
+                  const base = node.label.length > maxChars ? node.label.slice(0, maxChars - 1) + "…" : node.label;
+                  const count = layout.childCount[node.id] || 0;
+                  const label = isFile && count ? `${expanded.has(node.id) ? "▾" : "▸"} ${base}` : base;
                   return (
                     <g
                       key={node.id}
@@ -425,12 +467,13 @@ window.CodeLens = window.CodeLens || {};
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedId(node.id);
+                        if (node.kind === "file") toggleFile(node.id);
                       }}
                       className="cursor-pointer"
                       opacity={faded ? 0.25 : 1}
                     >
                       <rect
-                        width={node.kind === "file" ? 180 : 112}
+                        width={isFile ? 240 : 116}
                         height={32}
                         rx="7"
                         fill={isSelected ? "#1e293b" : "#0f172a"}
@@ -446,6 +489,9 @@ window.CodeLens = window.CodeLens || {};
                       >
                         {label}
                       </text>
+                      {isFile && count > 0 && (
+                        <text x={230} y={20} fill="#94a3b8" fontSize="10" textAnchor="end" fontFamily="JetBrains Mono, monospace">{count}</text>
+                      )}
                     </g>
                   );
                 })}

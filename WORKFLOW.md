@@ -108,18 +108,18 @@ flowchart LR
     Available -->|"No"| BM25["BM25 keyword/symbol search"]
     Hybrid --> Evidence["Ranked code evidence"]
     BM25 --> Evidence
-    Evidence --> LLM{"LLM enabled and configured?"}
-    LLM -->|"Yes"| Synthesize["Synthesize answer from retrieved evidence"]
-    LLM -->|"No"| EvidenceOnly["Return evidence snippets"]
+    Evidence --> XAI{"Gemini key configured?"}
+    XAI -->|"Yes"| Synthesize["Generate AI explanation from retrieved evidence"]
+    XAI -->|"No / failure"| EvidenceOnly["Return evidence snippets"]
     Synthesize --> Persist["Save chat history and activity"]
     EvidenceOnly --> Persist
     Persist --> Response["Return answer, strategy, notes, and chunks"]
 ```
 
-The chat endpoint is `POST /api/chat`. Retrieval settings such as `top_k`,
-the selected LLM provider, and model come from runtime settings. If no LLM
-provider is configured, or the request disables LLM use, the response contains
-retrieved code snippets instead of generated prose. The result is stored in
+The chat endpoint is `POST /api/chat`. Retrieval settings such as `top_k` come
+from runtime settings. When `GOOGLE_API_KEY` is set in `.env`, Gemini writes an
+explanation grounded in the retrieved code; otherwise, or if that call fails, the
+response contains the retrieved code snippets. The result is stored in
 chat history.
 
 ## 4. Bug root-cause analysis
@@ -139,9 +139,9 @@ flowchart TD
     Direct --> Expand["Expand callers/callees and related context<br/>within configured limits"]
     Expand --> Budget["Apply evidence chunk/token budgets"]
     Budget --> Citations["Build citations and structured report"]
-    Citations --> LLM{"LLM configured and usable?"}
-    LLM -->|"Yes"| Narrative["Add narrative grounded in retrieved evidence"]
-    LLM -->|"No / failure"| Report["Keep evidence-based report"]
+    Citations --> XAI{"Gemini key configured?"}
+    XAI -->|"Yes"| Narrative["Add AI explanation grounded in retrieved evidence"]
+    XAI -->|"No / failure"| Report["Keep evidence-based report"]
     Narrative --> Save["Save bug history and activity"]
     Report --> Save
     Save --> Result["Return report, evidence, scores, and stages"]
@@ -151,9 +151,8 @@ flowchart TD
 the diagnosis pipeline. Candidate locations are ranked with explainable
 signals; dependency expansion supplies context but does not replace the
 primary ranking. The report includes direct and related evidence, citations,
-uncertainty/assumptions, and processing stages. LLM narrative is optional; the
-application retains the evidence-based report if LLM synthesis is unavailable
-or fails.
+uncertainty/assumptions, and processing stages. The AI explanation is optional; the
+application keeps the evidence-based report if it is unavailable or fails.
 
 ## 5. Explorer, architecture, evaluation, and settings
 
@@ -166,13 +165,14 @@ or fails.
   results.
 - **Settings:** `GET /api/settings` returns public configuration;
   `PUT /api/settings` updates supported runtime options such as retrieval
-  limits, ranking weights, embedding backend, and LLM provider/model.
+  limits, ranking weights, and the local embedding model. The Gemini model
+  is configured on the server in `.env`.
 - **Dashboard:** `GET /api/dashboard` aggregates repository counts and recent
   activity.
 
 ## Main implementation locations
 
-- Web server and legacy endpoints: `src/api.py`
+- Web server and UI serving: `src/api.py`
 - Feature routes: `src/server/routes.py`
 - Repository indexing orchestration: `src/services/indexing.py`
 - Parsing, graph, embeddings, and cache pipeline: `src/indexing/pipeline.py`

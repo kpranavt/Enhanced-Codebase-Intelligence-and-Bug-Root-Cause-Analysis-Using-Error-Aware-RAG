@@ -27,6 +27,7 @@ from src.server.routes import (
     repo_router,
     settings_router,
 )
+from src.server.security import SecurityMiddleware
 from src.services import registry
 
 load_dotenv()
@@ -49,6 +50,8 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+app.add_middleware(SecurityMiddleware)
 
 # The UI is served from this same server; only allow other local origins.
 app.add_middleware(

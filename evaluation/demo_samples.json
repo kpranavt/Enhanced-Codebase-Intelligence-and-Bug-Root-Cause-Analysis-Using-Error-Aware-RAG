@@ -1,0 +1,43 @@
+{
+  "AI-CrossLayer-Forensic-IDS": [
+    {
+      "id": "ids-rf-confidence-index",
+      "title": "Every attack is classified as Unknown",
+      "description": "After retraining the Random Forest, the dashboard labels every detected attack as Unknown with 0.0 confidence. The log shows an RF inference error on each packet.",
+      "error_message": "index 4 is out of bounds for axis 0 with size 4",
+      "exception_type": "IndexError",
+      "stack_trace": "Traceback (most recent call last):\n  File \"hybrid_detector.py\", line 333, in predict\n    attack_type, confidence = self._rf_classify(packet_features)\n  File \"hybrid_detector.py\", line 285, in _rf_classify\n    confidence = float(proba[pred_idx])\nIndexError: index 4 is out of bounds for axis 0 with size 4",
+      "expected_behavior": "The detector returns the predicted attack class and its probability.",
+      "actual_behavior": "The exception is caught and the detector falls back to ('Unknown', 0.0).",
+      "additional_context": "The label encoder was refit on a dataset with more classes than the saved model.",
+      "gold_files": ["hybrid_detector.py"],
+      "gold_functions": ["_rf_classify"]
+    },
+    {
+      "id": "ids-threshold-race",
+      "title": "Threshold update crashes under heavy traffic",
+      "description": "During a DoS simulation the realtime detector thread crashes while recalculating the adaptive anomaly threshold.",
+      "error_message": "deque mutated during iteration",
+      "exception_type": "RuntimeError",
+      "stack_trace": "Traceback (most recent call last):\n  File \"hybrid_detector.py\", line 320, in predict\n    self._threshold.add_error(error)\n  File \"hybrid_detector.py\", line 100, in add_error\n    self._recalculate()\n  File \"hybrid_detector.py\", line 110, in _recalculate\n    arr = np.array(self._window)\nRuntimeError: deque mutated during iteration",
+      "expected_behavior": "The threshold is recalculated safely while other threads add reconstruction errors.",
+      "actual_behavior": "The window is read without holding the lock and the detector thread stops.",
+      "additional_context": "Several capture threads call predict() at the same time.",
+      "gold_files": ["hybrid_detector.py"],
+      "gold_functions": ["_recalculate", "add_error"]
+    },
+    {
+      "id": "ids-ddos-severity",
+      "title": "DDoS attacks are rated lower severity than DoS",
+      "description": "Packets classified as DDoS get a lower risk score than plain DoS attacks with the same reconstruction error, so DDoS alerts show as Medium instead of High. The severity multiplier table does not seem to include DDoS.",
+      "error_message": "",
+      "exception_type": "",
+      "stack_trace": "",
+      "expected_behavior": "classify_severity treats DDoS at least as severely as DoS.",
+      "actual_behavior": "DDoS falls back to the default multiplier of 1.0 in classify_severity.",
+      "additional_context": "The Random Forest is trained on CICIDS2017, whose label is 'DDoS'.",
+      "gold_files": ["xai_engine.py"],
+      "gold_functions": ["classify_severity"]
+    }
+  ]
+}

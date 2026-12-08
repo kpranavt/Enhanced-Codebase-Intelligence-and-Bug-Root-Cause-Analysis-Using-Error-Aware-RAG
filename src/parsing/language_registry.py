@@ -3,8 +3,8 @@ Language registry: maps file extensions to Tree-sitter grammars and defines
 which AST node types are considered "chunk-worthy" (i.e. represent a logical
 code unit such as a function, method, or class) for each language.
 
-Adding a new language only requires adding an entry here, as long as
-tree-sitter-languages ships a grammar for it.
+Adding a new language only requires adding an entry here, plus loading its
+tree-sitter grammar package in src/parsing/chunker.py.
 """
 
 from dataclasses import dataclass, field
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class LanguageConfig:
-    name: str                      # tree-sitter-languages grammar name
+    name: str                      # tree-sitter grammar name
     extensions: tuple              # file extensions handled by this config
     chunk_node_types: tuple        # AST node types that become top-level chunks
     name_field_candidates: tuple = ("name", "identifier")  # fields likely holding the symbol name

@@ -14,37 +14,34 @@ Developers debugging failures typically inspect three signals together: (1) stac
 
 ## Objectives
 
-1. Preserve and expose a complete structure-aware codebase RAG system (Tree-sitter AST chunking, ChromaDB embeddings, BM25 symbol search, query classification, static call graph, and grounded Q&A).
+1. Build a complete structure-aware codebase RAG system (Tree-sitter AST chunking, ChromaDB embeddings, BM25 symbol search, query classification, static call graph, and grounded Q&A).
 2. Introduce an **Error-Aware Bug Root-Cause Analysis Pipeline** that parses bug reports/stack traces, enriches retrieval queries, ranks candidate locations with explainable multi-signal scoring, expands bounded dependency context, and generates structured citation-backed root-cause reports.
 3. Provide a full-stack web application (FastAPI backend + dark developer UI) with Repository Management, Codebase Chat, Bug Analysis Workspace, Code Explorer, Interactive Architecture Graph, Evaluation Dashboard, and Settings.
 
 ---
 
-## Existing System vs. Proposed Innovation
+## Proposed System
 
-### Existing Codebase RAG System (Preserved)
-The base repository already provides:
-- Repository ingestion (`src/ingestion/repo_loader.py`)
-- Tree-sitter AST-based structural chunking (`src/parsing/chunker.py`, `src/parsing/language_registry.py`) for Python, JavaScript, TypeScript, Go, and Java
-- Static call-graph generation (`src/parsing/call_graph.py`)
-- Local `sentence-transformers` embeddings (`src/indexing/embeddings.py`) + ChromaDB vector storage (`src/indexing/vector_store.py`)
-- BM25 keyword/symbol index (`src/retrieval/symbol_index.py`)
-- Query classification (`src/retrieval/query_classifier.py`) & hybrid retrieval (`src/retrieval/retriever.py`)
-- Grounded codebase Q&A synthesis (`src/synthesis/llm.py`)
+The system has two connected parts: a **structure-aware codebase RAG engine** and an **error-aware bug root-cause analysis pipeline**, with an explainable-AI layer that turns ranked evidence into readable explanations.
 
-### Limitations of the Existing System
-- Only exposed a minimal legacy API (`POST /api/index`, `POST /api/ask`) and single-page Q&A UI; extended service routers in `src/server/routes.py` were not wired into `src/api.py`.
-- No error-aware bug report parsing, stack-frame line matching, or explainable multi-signal bug location ranking.
-- No Code Explorer, Interactive Architecture Graph, Evaluation UI, or Settings UI.
-- Initially lacked an integrated Gemini provider and relied on `tree-sitter-languages` (which lacked Python 3.14 wheels).
+### A. Structure-Aware Codebase RAG
+1. **Repository Ingestion (`src/ingestion/repo_loader.py`, `src/services/sources.py`)**: Loads local folders, public GitHub repositories, or `.zip` uploads, with path and zip-slip validation. Minified bundles, vendored libraries, and dependency folders are skipped so only hand-written project code is indexed.
+2. **AST Structural Chunking (`src/parsing/chunker.py`, `src/parsing/language_registry.py`)**: Uses Tree-sitter to split Python, JavaScript, TypeScript, Go, and Java into whole functions, methods, and classes, keeping class and docstring context.
+3. **Static Call Graph (`src/parsing/call_graph.py`)**: Links each function to its likely callers and callees.
+4. **Hybrid Indexing & Retrieval (`src/indexing/`, `src/retrieval/`)**: Local `sentence-transformers` embeddings in ChromaDB for meaning-based search, a BM25 index for exact identifiers, and a query classifier that picks a `symbol`, `module`, `dependency`, `conceptual`, or `keyword` strategy.
+5. **Grounded Codebase Q&A (`src/services/qa.py`, `src/synthesis/llm.py`)**: Answers developer questions only from retrieved code, with file and line citations.
 
-### Proposed System & Innovation
-Our proposed innovation is the **Error-Aware Bug Root-Cause Analysis Pipeline** integrated across backend, evaluation, and UI:
-1. **Bug Report Analyzer (`src/diagnosis/error_parser.py`)**: Extracts exception types, error messages, multi-language stack frames (Python, JS/TS, Java, Go), project files (filtering `site-packages`/`node_modules` noise), functions, multi-hump/backticked classes, modules, and error keywords, with safe truncation for oversized stack traces.
-2. **Error-Aware Query Enrichment (`src/diagnosis/query_enrichment.py`)**: Builds a bounded (`<= 1200` chars) retrieval query from error metadata, descriptions, expected/actual behavior, symbols, and relative file tails—without dumping raw tracebacks.
+### B. Error-Aware Bug Root-Cause Analysis Pipeline
+1. **Bug Report Analyzer (`src/diagnosis/error_parser.py`)**: Extracts exception types, error messages, multi-language stack frames (Python, JS/TS, Java, Go), project files (filtering `site-packages`/`node_modules` noise), functions, classes, modules, and error keywords, with safe truncation for oversized stack traces.
+2. **Error-Aware Query Enrichment (`src/diagnosis/query_enrichment.py`)**: Builds a bounded (`<= 1200` chars) retrieval query from error metadata, descriptions, expected/actual behavior, symbols, and relative file paths, without dumping raw tracebacks.
 3. **Explainable Bug Location Ranking (`src/diagnosis/ranker.py`)**: Scores candidate code chunks across 7 normalized, configurable signals (`semantic`, `keyword`, `stack_trace` including line-range hit detection, `symbol_match`, `file_relevance`, `dependency`, `structural`) with human-readable reasons.
 4. **Controlled Dependency & Class Context Expansion (`src/diagnosis/expansion.py`)**: Expands callers, callees, and parent-class / `__init__` context up to configured `expansion_depth`, `max_related_functions`, and token/chunk budgets without duplicates.
-5. **Structured Root-Cause Report & Hallucination Guard (`src/diagnosis/report.py`, `src/diagnosis/report_llm.py`)**: Separates direct code evidence and verified citations from ranking/AI inferences and explicit uncertainty/assumptions; strips any LLM-suggested alternative files not present in retrieved evidence.
+5. **Structured Root-Cause Report & Hallucination Guard (`src/diagnosis/report.py`, `src/diagnosis/report_llm.py`)**: Separates direct code evidence and verified citations from inferences and explicit uncertainty/assumptions, and removes any suggested file that is not present in the retrieved evidence.
+
+### C. Explainable AI (XAI) Layer
+- The ranker, not the language model, chooses the most likely bug location. Every score is broken down by signal with written reasons.
+- Gemini then explains the ranked evidence in plain language. It receives only retrieved code, and its output is checked against that evidence.
+- If no explanation can be generated, the evidence-based report is still returned.
 
 ---
 
@@ -62,7 +59,8 @@ flowchart TD
     QC --> HR[Hybrid Retriever]
     Emb --> HR
     BM25 --> HR
-    HR --> LLM[Grounded Gemini Synthesis]
+    HR --> QA[Grounded Q&A + Citations]
+    QA --> XAI
 
     Bug[Bug Report & Stack Trace] --> Parser[Error & Stack Parser]
     Parser --> Enrich[Error-Aware Query Enrichment]
@@ -70,6 +68,7 @@ flowchart TD
     HR --> Ranker[7-Signal Explainable Ranker]
     Ranker --> Expand[Bounded Call-Graph & Parent Expansion]
     Expand --> Report[Structured Root-Cause Report + Citations]
+    Report --> XAI[Explainable AI Layer: Gemini Explanation]
 ```
 
 ---
@@ -79,11 +78,11 @@ flowchart TD
 - **Dashboard**: Real repository totals (indexed files, functions, classes, chunks), recent activity log, and quick navigation.
 - **Repository Management**: Add local directories, clone public HTTPS GitHub URLs, upload `.zip` archives (with zip-slip & size protection), monitor live indexing stages, cancel indexing, re-index, or delete indexes.
 - **Codebase Chat**: Multi-turn persisted Q&A per repository, retrieval-strategy badges (`symbol`, `module`, `dependency`, `conceptual`, `keyword`), AI explanations grounded in retrieved code, syntax-highlighted markdown, and expandable code citations.
-- **Bug Analysis Workspace**: Structured bug intake form, live error signal preview (`/api/bugs/parse-error`), pipeline stage tracking, explainable ranking signal breakdown, direct/related code evidence cards, suggested fix & tests, uncertainty separation, and bug history.
+- **Bug Analysis Workspace**: Structured bug intake form, sample bug reports matched to the active repository, live error signal preview (`/api/bugs/parse-error`), a "most likely location" summary with a per-signal contribution chart, pipeline stage tracking, direct/related code evidence cards, suggested fix & tests, uncertainty separation, and bug history.
 - **Code Explorer**: Searchable file tree and AST symbol browser, line-numbered source viewer, stale-index indicator, and call-graph dependency inspector.
-- **Project Architecture View**: Interactive SVG graph (zoom, pan, node selection, connected-edge highlighting, edge filters for `contains`, `calls`, and cross-file `depends_on`).
+- **Project Architecture View**: Interactive SVG graph that opens as a file-level dependency map; click a file to expand its classes and functions. Supports zoom, pan, node selection, connected-edge highlighting, and edge filters for `contains`, `calls`, and cross-file `depends_on`.
 - **Evaluation Dashboard**: On-demand experimental comparison between Baseline BM25 and the Proposed Enhanced System over `evaluation/cases.json` on `examples/sample_repo`.
-- **Settings**: Configure the embedding model, `top_k`, dependency depth, context budgets, and ranking weights. The Gemini explanation model is fixed on the server through `.env`.
+- **Settings**: Configure the embedding model, `top_k`, dependency depth, context budgets, and ranking weights. The Gemini explanation model is fixed on the server through `.env`. A **Reset Demo Data** action clears chat history, bug history, and recent activity while keeping indexed repositories.
 
 ---
 
@@ -147,7 +146,7 @@ python -m src.cli diagnose --persist-dir ./chroma_db --title "Null store" --erro
 
 1. **Index a Repository**: Open **Repositories**, choose **Local Directory** (e.g., `./examples/sample_repo`), **GitHub URL**, or **Upload ZIP**, and click **Add & Index Repository**. Wait for status to become `Ready`.
 2. **Codebase Chat**: Open **Codebase Chat**, verify the active repository in the left sidebar, and ask architecture, symbol, or call-graph questions (`Enter` to send, `Shift+Enter` for newline).
-3. **Bug Analysis**: Open **Bug Analysis**, fill in any combination of description, exception type, error message, and stack trace (or click **Fill Sample Input**), optionally preview parsed signals via **Parse Error**, and click **ANALYZE BUG**.
+3. **Bug Analysis**: Open **Bug Analysis**, fill in any combination of description, exception type, error message, and stack trace (or pick one from **Load sample bug…**), optionally preview parsed signals via **Parse Error**, and click **ANALYZE BUG**.
 
 ---
 
@@ -157,11 +156,11 @@ Interactive OpenAPI docs are available at **`http://localhost:8000/docs`** when 
 
 | Group | Endpoints |
 |---|---|
-| Health & Dashboard | `GET /api/health`, `GET /api/dashboard` |
+| Health & Dashboard | `GET /api/health`, `GET /api/dashboard`, `POST /api/demo/reset` |
 | Repositories | `GET /api/repositories`, `POST /api/repositories`, `POST /api/repositories/clone`, `POST /api/repositories/upload`, `GET /api/repositories/{id}`, `DELETE /api/repositories/{id}`, `POST /api/repositories/{id}/index`, `POST /api/repositories/{id}/index/cancel`, `GET /api/repositories/{id}/index-status` |
 | Explorer & Architecture | `GET /api/repositories/{id}/files`, `GET /api/repositories/{id}/file`, `GET /api/repositories/{id}/symbols`, `GET /api/repositories/{id}/dependencies`, `GET /api/repositories/{id}/architecture`, `GET /api/repositories/{id}/call-graph` |
 | Chat | `POST /api/chat`, `GET /api/chat/history`, `DELETE /api/chat/history` |
-| Bug Diagnosis | `POST /api/bugs/parse-error`, `POST /api/bugs/analyze`, `GET /api/bugs/history`, `GET /api/bugs/{id}` |
+| Bug Diagnosis | `POST /api/bugs/parse-error`, `POST /api/bugs/analyze`, `GET /api/bugs/samples`, `GET /api/bugs/history`, `GET /api/bugs/{id}` |
 | Evaluation | `POST /api/evaluation/run`, `GET /api/evaluation/results`, `GET /api/evaluation/comparison` |
 | Settings | `GET /api/settings`, `PUT /api/settings` |
 
@@ -176,12 +175,34 @@ python -m pytest -v
 Tests cover AST chunking across languages (`tests/test_chunker.py`), error/stack parsing, query enrichment, ranking, dependency expansion, hallucination guards (`tests/test_diagnosis.py`), and end-to-end API, security, empty-repo, failure, and evaluation flows (`tests/test_api_and_evaluation.py`).
 
 ### Evaluation Methodology
-`src/evaluation/runner.py` benchmarks labeled bug cases in `evaluation/cases.json` against `examples/sample_repo`, comparing:
-- **Baseline**: `SymbolIndex` (BM25) over raw title, description, error message, and exception type.
+`src/evaluation/runner.py` benchmarks 23 labeled bug cases in `evaluation/cases.json` against `examples/sample_repo` (8 files: authentication, billing, payments, caching, orders, date utilities, and a JavaScript cart). The cases mix full stack traces, partial traces, error-message-only reports, description-only reports, and a JavaScript stack. It compares:
+- **Baseline**: `SymbolIndex` (BM25) over the raw report text (title, description, error message, exception type, expected/actual behavior).
 - **Proposed**: Full error-aware parsing, enriched query, stack/symbol/structural ranking, and dependency expansion.
 Computed metrics include Top-1 Accuracy, Recall@1/5/10, MRR, Precision@1/5/10, Citation Correctness, Root-Cause Symbol Correctness, and Context Relevance.
 
+### Current Results (23 cases, keyword + structural signals)
+
+| Metric | Baseline (BM25) | Proposed System |
+|---|---|---|
+| Top-1 Accuracy | 73.9% | **95.7%** |
+| Recall@5 | 91.3% | **100%** |
+| MRR | 0.78 | **0.97** |
+| Precision@5 | 50.4% | **71.3%** |
+| Citation Correctness | 78.3% | **95.7%** |
+| Context Relevance | 0.55 | **0.75** |
+
+The remaining miss is a description-only report that names no function or file. Results can be reproduced from the **Evaluation** page or with `POST /api/evaluation/run`.
+
 ---
+
+## Security & Input Validation
+
+- **HTTP hardening:** every response sends a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a Permissions-Policy. CORS is limited to localhost.
+- **Request limits:** JSON bodies over 512 KB and uploads over the zip limit are rejected with 413. Expensive endpoints (chat, analysis, clone, upload, indexing, evaluation) are rate-limited per client and return 429 with `Retry-After`.
+- **Input validation:** repository and report ids must be 12 hex characters. Text fields, query parameters and settings have length and range limits. Embedding model names are checked against a safe pattern.
+- **Repository sources:** clone URLs must be `https://` on github.com, gitlab.com or bitbucket.org (extend with `CLONE_ALLOWED_HOSTS`). Clones are shallow, never prompt for credentials and time out after 5 minutes. Zip extraction blocks path traversal and symbolic links and counts bytes actually written.
+- **Safe rendering:** answers are rendered from Markdown and sanitized with DOMPurify, so code or text in a repository cannot run scripts in the browser. Error messages do not expose internal details.
+- **Secrets:** the Gemini key is read from `.env`, which is not committed.
 
 ## Limitations & Future Work
 

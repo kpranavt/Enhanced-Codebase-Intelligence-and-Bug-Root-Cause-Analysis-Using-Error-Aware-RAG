@@ -197,3 +197,24 @@ def test_explanation_uses_gemini_key_from_environment(monkeypatch):
     assert gemini_model() == "gemini-2.0-flash"
     monkeypatch.setenv("GEMINI_MODEL", "gpt-4o")
     assert gemini_model() == DEFAULT_GEMINI_MODEL
+
+
+def test_prose_words_are_not_treated_as_function_names():
+    parsed = parse_bug(BugInput(
+        title="Cart total is wrong",
+        description="The invoice discount is applied twice; see apply_discount and cartTotal.",
+    ))
+    assert "apply_discount" in parsed.functions
+    assert "cartTotal" in parsed.functions
+    assert "invoice" not in parsed.functions
+    assert "discount" not in parsed.functions
+
+
+def test_generated_sample_points_at_real_code():
+    from src.services.samples import generated_sample
+
+    chunks = _sample_chunks()
+    sample = generated_sample(chunks)
+    assert sample is not None
+    assert sample["source"] == "generated"
+    assert any(chunk.file_path in sample["stack_trace"] for chunk in chunks)

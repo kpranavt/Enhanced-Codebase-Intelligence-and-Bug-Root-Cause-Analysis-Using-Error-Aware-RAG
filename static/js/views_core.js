@@ -183,14 +183,21 @@ window.CodeLens = window.CodeLens || {};
         if (tab === "local") {
           created = await ns.api.addLocalRepo(localPath.trim(), localName.trim());
         } else if (tab === "github") {
-          created = await ns.api.cloneRepo(gitUrl.trim());
+          const url = gitUrl.trim();
+          if (!/^https:\/\/(github\.com|gitlab\.com|bitbucket\.org)\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/.test(url)) {
+            throw new Error("Enter a repository URL like https://github.com/owner/repo");
+          }
+          created = await ns.api.cloneRepo(url);
         } else {
-          if (!zipFile) throw new Error("Choose a .zip file to upload");
+          if (!zipFile) throw new Error("Choose a .zip file to upload.");
+          if (!zipFile.name.toLowerCase().endsWith(".zip")) throw new Error("Only .zip files can be uploaded.");
+          if (zipFile.size > 200 * 1024 * 1024) throw new Error("The zip file is larger than 200 MB.");
           created = await ns.api.uploadRepo(zipFile);
         }
         onSelectRepo(created.id);
         await ns.api.startIndex(created.id);
         await onRefresh();
+        ns.toast.success(`Added ${created.name || "repository"}. Indexing has started.`);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -203,6 +210,7 @@ window.CodeLens = window.CodeLens || {};
       try {
         await ns.api.startIndex(id);
         await onRefresh();
+        ns.toast.info("Indexing started.");
       } catch (err) {
         setError(err.message);
       }
@@ -219,10 +227,13 @@ window.CodeLens = window.CodeLens || {};
     };
 
     const handleDelete = async (id) => {
+      const repo = repos.find((r) => r.id === id);
+      if (!ns.ui.confirmAction(`Remove "${repo ? repo.name : "this repository"}" and its index? This cannot be undone.`)) return;
       setError(null);
       try {
         await ns.api.deleteRepo(id);
         await onRefresh();
+        ns.toast.success("Repository removed.");
       } catch (err) {
         setError(err.message);
       }
@@ -496,8 +507,15 @@ window.CodeLens = window.CodeLens || {};
     };
 
     const handleClear = async () => {
-      await ns.api.clearChatHistory(activeRepo.id);
-      setMessages([]);
+      if (messages.length === 0) return;
+      if (!ns.ui.confirmAction("Clear the chat history for this repository?")) return;
+      try {
+        await ns.api.clearChatHistory(activeRepo.id);
+        setMessages([]);
+        ns.toast.success("Chat history cleared.");
+      } catch (err) {
+        ns.toast.error(err.message);
+      }
     };
 
     const samples = [
@@ -516,12 +534,12 @@ window.CodeLens = window.CodeLens || {};
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5 text-slate-400 font-mono">
-              <span>top_k:</span>
+              <span title="How many code passages to use as evidence">Sources:</span>
               <select value={topK} onChange={(e) => setTopK(Number(e.target.value))} className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200">
                 {[4, 6, 8, 10, 12].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
-            <button onClick={handleClear} className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
+            <button onClick={handleClear} disabled={messages.length === 0} className="disabled:opacity-40 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
               Clear
             </button>
           </div>
@@ -580,7 +598,7 @@ window.CodeLens = window.CodeLens || {};
           )}
           {loading && (
             <div className="p-4 rounded-xl bg-slate-900/70 border border-indigo-500/30 text-xs font-mono text-indigo-300 animate-pulse">
-              Classifying query and retrieving AST-structured evidence...
+              Searching the code and writing an answer… this can take a few seconds.
             </div>
           )}
           <div ref={bottomRef} />
@@ -593,8 +611,11 @@ window.CodeLens = window.CodeLens || {};
         )}
 
         <form onSubmit={handleSend} className="p-4 border-t border-slate-800 bg-slate-900/70 flex gap-3 items-end">
+          <div className="flex-1 space-y-1">
           <textarea
             rows="2"
+            maxLength={4000}
+            aria-label="Your question"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
@@ -603,15 +624,17 @@ window.CodeLens = window.CodeLens || {};
                 handleSend();
               }
             }}
-            placeholder="Ask a question about functions, architecture, or call relationships... (Enter to send, Shift+Enter for newline)"
-            className="flex-1 rounded-lg bg-[#090e1a] border border-slate-700 px-3.5 py-2.5 text-xs md:text-sm text-slate-100 focus:outline-none focus:border-indigo-500 resize-none"
+            placeholder="Ask about a function, a file, or how parts connect. Enter sends, Shift+Enter adds a line."
+            className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3.5 py-2.5 text-xs md:text-sm text-slate-100 focus:outline-none focus:border-indigo-500 resize-none"
           />
+          <div className="text-[10px] font-mono text-slate-500 text-right">{question.length}/4000</div>
+          </div>
           <button
             type="submit"
             disabled={loading || !question.trim()}
             className="px-5 py-2.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition h-10"
           >
-            Send
+            {loading ? "Sending…" : "Send"}
           </button>
         </form>
       </div>

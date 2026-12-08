@@ -211,7 +211,8 @@ window.CodeLens = window.CodeLens || {};
           ranking_weights: settings.ranking_weights,
         });
         setSettings(updated);
-        setStatusMsg("Configuration saved.");
+        setStatusMsg(null);
+        ns.toast.success("Settings saved.");
       } catch (err) {
         setError(err.message);
       } finally {
@@ -246,6 +247,9 @@ window.CodeLens = window.CodeLens || {};
               <label className="font-medium text-slate-300">Local Embedding Model</label>
               <input
                 type="text"
+                maxLength={120}
+                pattern="[A-Za-z0-9][A-Za-z0-9._\-]*(/[A-Za-z0-9][A-Za-z0-9._\-]*)?"
+                title="A model name like all-MiniLM-L6-v2 or org/model"
                 value={settings.local_embedding_model}
                 placeholder={settings.effective_local_embedding_model}
                 onChange={(e) => update("local_embedding_model", e.target.value)}
@@ -256,20 +260,25 @@ window.CodeLens = window.CodeLens || {};
 
           <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-xs">
             {[
-              { key: "top_k", label: "Top-K Chunks" },
-              { key: "expansion_depth", label: "Call Depth (0-3)" },
-              { key: "max_related_functions", label: "Max Related Fn" },
-              { key: "max_context_chunks", label: "Max Context Chunks" },
-              { key: "max_context_tokens", label: "Max Context Tokens" },
+              { key: "top_k", label: "Search results", min: 1, max: 20, help: "Code passages retrieved per question." },
+              { key: "expansion_depth", label: "Call depth", min: 0, max: 3, help: "How many hops of callers/callees to follow." },
+              { key: "max_related_functions", label: "Related functions", min: 0, max: 20, help: "Extra functions added from the call graph." },
+              { key: "max_context_chunks", label: "Context passages", min: 1, max: 30, help: "Passages sent for the explanation." },
+              { key: "max_context_tokens", label: "Context size (tokens)", min: 500, max: 20000, help: "Upper limit on explanation input." },
             ].map((field) => (
               <div key={field.key} className="space-y-1.5">
-                <label className="font-medium text-slate-300">{field.label}</label>
+                <label htmlFor={`set-${field.key}`} className="font-medium text-slate-300">{field.label}</label>
                 <input
+                  id={`set-${field.key}`}
+                  min={field.min}
+                  max={field.max}
+                  required
                   type="number"
                   value={settings[field.key]}
                   onChange={(e) => update(field.key, e.target.value)}
-                  className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100"
+                  className="w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 font-mono text-slate-100 invalid:border-rose-500"
                 />
+                <p className="text-[10px] text-slate-500 leading-snug">{field.help} ({field.min}–{field.max})</p>
               </div>
             ))}
           </div>
@@ -290,6 +299,8 @@ window.CodeLens = window.CodeLens || {};
                     type="number"
                     step="0.01"
                     min="0"
+                    max="10"
+                    aria-label={`Weight for ${key}`}
                     value={val}
                     onChange={(e) => updateWeight(key, e.target.value)}
                     className="w-24 rounded-lg bg-[#090e1a] border border-slate-700 px-2.5 py-1.5 font-mono text-slate-100 text-right"
@@ -308,6 +319,31 @@ window.CodeLens = window.CodeLens || {};
             className="px-5 py-2.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
           >
             {saving ? "Saving..." : "Save Settings"}
+          </button>
+        </div>
+
+        <div className="panel-card rounded-xl p-6 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100">Reset Demo Data</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Clears chat history, bug analysis history, and the recent activity log. Indexed repositories and settings are kept.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.confirm("Clear all chat history, bug reports, and recent activity?")) return;
+              setError(null);
+              try {
+                const res = await ns.api.resetDemo();
+                ns.toast.success(`Cleared ${res.chat_messages} chat messages, ${res.bug_reports} bug reports, and ${res.activity_entries} activity entries.`);
+              } catch (err) {
+                setError(err.message);
+              }
+            }}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/40"
+          >
+            Reset Demo Data
           </button>
         </div>
       </form>

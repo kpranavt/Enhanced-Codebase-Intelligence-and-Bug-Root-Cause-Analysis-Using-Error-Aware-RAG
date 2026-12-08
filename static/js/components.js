@@ -119,9 +119,33 @@ window.CodeLens = window.CodeLens || {};
     );
   }
 
+  function escapeHtml(text) {
+    return String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // Answers contain repository code and AI-written text, so never trust them as HTML.
+  // Markdown is rendered, then sanitized; without the sanitizer, everything is escaped.
+  function renderSafeMarkdown(content) {
+    const text = String(content || "");
+    if (!window.DOMPurify || !window.marked) {
+      return `<pre class="whitespace-pre-wrap">${escapeHtml(text)}</pre>`;
+    }
+    const raw = window.marked.parse(text);
+    return window.DOMPurify.sanitize(raw, {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ["style", "form", "input", "button", "iframe", "object", "embed"],
+      FORBID_ATTR: ["style", "onerror", "onload", "onclick"],
+    });
+  }
+
   function MarkdownBlock({ content }) {
     const containerRef = useRef(null);
-    const html = window.marked ? window.marked.parse(content || "") : (content || "");
+    const html = renderSafeMarkdown(content);
 
     useEffect(() => {
       if (!containerRef.current) return;
@@ -156,5 +180,51 @@ window.CodeLens = window.CodeLens || {};
     );
   }
 
-  ns.ui = { Badge, StatusBadge, EmptyState, CodeEvidenceCard, MarkdownBlock };
+  // Small global toast system: ns.toast.success("Saved"), ns.toast.error("...").
+  const toastListeners = new Set();
+  let toastSeq = 0;
+  function pushToast(kind, message) {
+    const item = { id: ++toastSeq, kind, message: String(message || "") };
+    toastListeners.forEach((fn) => fn(item));
+  }
+  ns.toast = {
+    success: (m) => pushToast("success", m),
+    error: (m) => pushToast("error", m),
+    info: (m) => pushToast("info", m),
+  };
+
+  function ToastHost() {
+    const [items, setItems] = React.useState([]);
+    React.useEffect(() => {
+      const add = (item) => {
+        setItems((prev) => [...prev.slice(-3), item]);
+        setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== item.id)), item.kind === "error" ? 7000 : 3500);
+      };
+      toastListeners.add(add);
+      return () => toastListeners.delete(add);
+    }, []);
+    const tone = {
+      success: "border-emerald-500/40 bg-emerald-950/90 text-emerald-100",
+      error: "border-rose-500/40 bg-rose-950/90 text-rose-100",
+      info: "border-indigo-500/40 bg-slate-900/95 text-slate-100",
+    };
+    const icon = { success: "✓", error: "!", info: "i" };
+    return (
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]" role="status" aria-live="polite">
+        {items.map((t) => (
+          <div key={t.id} className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs shadow-lg backdrop-blur ${tone[t.kind]}`}>
+            <span className="font-bold mt-px">{icon[t.kind]}</span>
+            <span className="flex-1 leading-relaxed">{t.message}</span>
+            <button onClick={() => setItems((p) => p.filter((x) => x.id !== t.id))} aria-label="Dismiss" className="opacity-60 hover:opacity-100">×</button>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  function confirmAction(message) {
+    return window.confirm(message);
+  }
+
+  ns.ui = { ToastHost, confirmAction, Badge, StatusBadge, EmptyState, CodeEvidenceCard, MarkdownBlock, escapeHtml };
 })(window.CodeLens);

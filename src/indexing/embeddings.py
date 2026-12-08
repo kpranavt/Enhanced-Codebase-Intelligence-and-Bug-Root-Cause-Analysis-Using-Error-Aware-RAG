@@ -29,7 +29,9 @@ class LocalEmbeddingBackend(EmbeddingBackend):
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         from sentence_transformers import SentenceTransformer  # imported lazily
         self._model = SentenceTransformer(model_name)
-        self._dim = self._model.get_sentence_embedding_dimension()
+        # Newer sentence-transformers renamed this method; prefer the new name.
+        get_dim = getattr(self._model, "get_embedding_dimension", None) or self._model.get_sentence_embedding_dimension
+        self._dim = get_dim()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         vectors = self._model.encode(texts, show_progress_bar=False, normalize_embeddings=True)

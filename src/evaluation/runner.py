@@ -24,7 +24,7 @@ SAMPLE_REPO = PROJECT_ROOT / "examples" / "sample_repo"
 METHODOLOGY = (
     "Both systems search the same AST chunks from examples/sample_repo. "
     "The baseline ranks chunks with BM25 over the bug title, description, error message, "
-    "and exception type. It does not parse stack traces or expand the call graph. "
+    "exception type, and expected/actual behavior text. It does not parse stack traces or expand the call graph. "
     "The proposed system parses the report, builds a short enriched query, matches stack "
     "files and symbols, and ranks with the configured signals. Semantic similarity is included "
     "only when include_semantic is true and the embedding backend loads. "
@@ -143,12 +143,16 @@ def _bug_input(case: dict) -> BugInput:
         error_message=case.get("error_message") or "",
         exception_type=case.get("exception_type") or "",
         stack_trace=case.get("stack_trace") or "",
+        expected_behavior=case.get("expected_behavior") or "",
+        actual_behavior=case.get("actual_behavior") or "",
+        additional_context=case.get("additional_context") or "",
     )
 
 
 def _baseline_hits(chunks, case: dict) -> list[dict]:
     text = " ".join(filter(None, [
         case.get("title"), case.get("description"), case.get("error_message"), case.get("exception_type"),
+        case.get("expected_behavior"), case.get("actual_behavior"), case.get("additional_context"),
     ]))
     index = SymbolIndex(chunks)
     hits = index.search(text, n_results=10)

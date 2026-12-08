@@ -88,3 +88,16 @@ if __name__ == "__main__":
     test_unsupported_language_returns_empty()
     test_call_graph_links_caller_and_callee()
     print("All tests passed.")
+
+
+def test_minified_and_vendored_files_are_skipped(tmp_path):
+    from src.ingestion.repo_loader import iter_source_files
+
+    (tmp_path / "app.py").write_text("def main():\n    return 1\n")
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "widget.min.js").write_text("function a(){return 1}")
+    (tmp_path / "bundle.js").write_text("var x=1;" * 2000)
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "dep.js").write_text("function dep() {}\n")
+    found = {f.file_path for f in iter_source_files(tmp_path, "repo")}
+    assert found == {"app.py"}

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from copy import deepcopy
 from pathlib import Path
@@ -170,8 +171,14 @@ def _coerce(key: str, value):
             raise ValueError("embedding_backend must be 'local' or empty")
         return text
     if key == "local_embedding_model":
+        # A Hugging Face model id such as "all-MiniLM-L6-v2" or "org/model".
+        # Local paths are refused so settings cannot load files from disk.
         text = str(value).strip()
         if len(text) > 120:
             raise ValueError(f"{key} is too long")
+        if text and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?", text):
+            raise ValueError("local_embedding_model must be a model name like all-MiniLM-L6-v2 or org/model")
+        if ".." in text:
+            raise ValueError("local_embedding_model must be a model name, not a path")
         return text
     raise ValueError(f"Cannot update {key}")

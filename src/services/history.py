@@ -95,3 +95,13 @@ def get_bug(bug_id: str) -> dict | None:
         if item.get("id") == bug_id:
             return item
     return None
+
+
+def clear_all() -> dict:
+    """Remove every saved chat message and bug report (repositories are kept)."""
+    with _LOCK:
+        chats = len(_read("chat_history.json"))
+        bugs = len(_read("bug_history.json"))
+        _write("chat_history.json", [])
+        _write("bug_history.json", [])
+    return {"chat_messages": chats, "bug_reports": bugs}

@@ -132,17 +132,22 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
                 break
             time.sleep(0.05)
         assert st["status"] in {"ready", "completed"}
-        assert st["file_count"] == 2
+        assert st["file_count"] == 8
         assert st["chunk_count"] > 0
+
+        # Repo-aware sample bugs for the Bug Analysis form
+        samples = client.get("/api/bugs/samples", params={"repo_id": repo_id}).json()["samples"]
+        assert samples and all(s["source"] == "curated" for s in samples)
+        assert all("gold_files" not in s for s in samples)
 
         # Dashboard reflects real counts
         dash = client.get("/api/dashboard").json()
-        assert dash["totals"]["files"] == 2
+        assert dash["totals"]["files"] == 8
         assert dash["totals"]["functions"] >= 4
 
         # Code Explorer & traversal protection
         files_res = client.get(f"/api/repositories/{repo_id}/files").json()
-        assert len(files_res["files"]) == 2
+        assert len(files_res["files"]) == 8
         assert client.get(f"/api/repositories/{repo_id}/file", params={"path": "../secret.txt"}).status_code == 400
         file_content = client.get(f"/api/repositories/{repo_id}/file", params={"path": "auth/session.py"}).json()
         assert "validate_session_token" in file_content["content"]
@@ -221,6 +226,13 @@ def test_api_end_to_end_lifecycle_and_edge_cases(tmp_path, monkeypatch):
                 break
             time.sleep(0.05)
         assert st_gone["status"] == "failed"
+
+        # Demo reset clears history and activity but keeps repositories
+        reset = client.post("/api/demo/reset").json()
+        assert reset["bug_reports"] >= 1 and reset["chat_messages"] >= 1
+        assert client.get("/api/bugs/history").json()["reports"] == []
+        assert client.get("/api/dashboard").json()["recent_activity"] == []
+        assert client.get(f"/api/repositories/{repo_id}").status_code == 200
 
         # Delete repositories cleanly
         assert client.delete(f"/api/repositories/{repo_id}").json()["deleted"] is True

@@ -4,6 +4,97 @@ window.CodeLens = window.CodeLens || {};
   const { useState, useEffect } = React;
   const { Badge, EmptyState, CodeEvidenceCard } = ns.ui;
 
+  const SIGNAL_LABELS = {
+    stack_trace: "Stack trace",
+    symbol_match: "Symbol match",
+    semantic: "Semantic",
+    keyword: "Keyword",
+    file_relevance: "File relevance",
+    structural: "AST structure",
+    dependency: "Call graph",
+  };
+
+  // Horizontal bars: how much each signal contributed to the final score.
+  function SignalContributionChart({ location }) {
+    const contributions = location.contributions || {};
+    const signals = location.signals || {};
+    const rows = Object.keys(SIGNAL_LABELS)
+      .map((key) => ({ key, contribution: Number(contributions[key] || 0), raw: Number(signals[key] || 0) }))
+      .sort((a, b) => b.contribution - a.contribution);
+    const max = Math.max(0.0001, ...rows.map((r) => r.contribution));
+    return (
+      <div className="space-y-1.5" role="list" aria-label="Signal contributions to the ranking score">
+        {rows.map((row) => (
+          <div key={row.key} role="listitem" className="grid grid-cols-[7.5rem_1fr_3.5rem] items-center gap-2 text-[11px]">
+            <span className="text-slate-300 truncate">{SIGNAL_LABELS[row.key]}</span>
+            <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-indigo-400"
+                style={{ width: `${(row.contribution / max) * 100}%`, opacity: row.contribution > 0 ? 1 : 0 }}
+                title={`signal ${row.raw.toFixed(2)} × weight = ${row.contribution.toFixed(3)}`}
+              />
+            </div>
+            <span className="font-mono text-right text-slate-400">+{row.contribution.toFixed(3)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  function LocationHero({ report, confTone }) {
+    const top = (report.locations || [])[0];
+    if (!report.most_likely_file || !top) {
+      return (
+        <div className="panel-card rounded-xl p-5 text-sm text-slate-300">
+          No repository location could be matched to this report. Add a stack trace, error message, or function name.
+        </div>
+      );
+    }
+    const pct = typeof report.confidence === "number" ? Math.round(report.confidence * 100) : null;
+    return (
+      <div className="panel-card rounded-xl p-5 space-y-4 border border-indigo-500/40">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono uppercase tracking-wide text-indigo-300">Most likely bug location</div>
+            <div className="text-xl font-semibold text-slate-50 font-mono break-all mt-1">
+              {report.most_likely_symbol_path || report.most_likely_symbol}
+            </div>
+            <div className="text-xs font-mono text-slate-400 mt-1 break-all">
+              {report.most_likely_file}:{report.start_line}–{report.end_line}
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-1.5">
+            {report.confidence_label && (
+              <Badge tone={confTone(report.confidence_label)}>
+                Confidence: {report.confidence_label}{pct !== null ? ` (${pct}%)` : ""}
+              </Badge>
+            )}
+            <Badge tone={(report.ai_explanation ?? report.llm_used) ? "emerald" : "slate"}>
+              {(report.ai_explanation ?? report.llm_used) ? "Explained with Evidence" : "Evidence Ranking Only"}
+            </Badge>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-slate-300">
+              Why it ranked #1 <span className="font-mono font-normal text-slate-500">score {top.score?.toFixed(3)}</span>
+            </div>
+            <SignalContributionChart location={top} />
+          </div>
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-slate-300">Evidence behind the ranking</div>
+            <ul className="list-disc ml-4 text-xs text-slate-300 space-y-1">
+              {(top.reasons || []).slice(0, 5).map((reason, i) => <li key={i}>{reason}</li>)}
+            </ul>
+            {report.root_cause && (
+              <p className="text-xs text-slate-200 leading-relaxed pt-2 border-t border-slate-800">{report.root_cause}</p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   function BugAnalysisView({ activeRepo, onNavigate }) {
     const [form, setForm] = useState({
       title: "",
@@ -21,6 +112,7 @@ window.CodeLens = window.CodeLens || {};
     const [report, setReport] = useState(null);
     const [history, setHistory] = useState([]);
     const [error, setError] = useState(null);
+    const [samples, setSamples] = useState([]);
 
     const loadHistory = async () => {
       if (!activeRepo) {
@@ -37,6 +129,10 @@ window.CodeLens = window.CodeLens || {};
 
     useEffect(() => {
       loadHistory();
+      setSamples([]);
+      if (activeRepo && activeRepo.status === "ready") {
+        ns.api.bugSamples(activeRepo.id).then((res) => setSamples(res.samples || [])).catch(() => {});
+      }
     }, [activeRepo && activeRepo.id]);
 
     if (!activeRepo || activeRepo.status !== "ready") {
@@ -71,11 +167,16 @@ window.CodeLens = window.CodeLens || {};
     const handleAnalyze = async (e) => {
       e.preventDefault();
       if (analyzing) return;
+      if (![form.title, form.description, form.error_message, form.stack_trace].some((v) => (v || "").trim())) {
+        setError("Add at least a title, a description, an error message, or a stack trace.");
+        return;
+      }
       setAnalyzing(true);
       setError(null);
       try {
         const result = await ns.api.analyzeBug({ ...form, repo_id: activeRepo.id });
         setReport(result);
+        ns.toast.success("Analysis complete. The most likely location is shown first.");
         setParsedPreview(result.parsed || null);
         await loadHistory();
       } catch (err) {
@@ -95,18 +196,20 @@ window.CodeLens = window.CodeLens || {};
       }
     };
 
-    const fillSampleInput = () => {
+    const fillSampleInput = (id) => {
+      const sample = samples.find((item) => item.id === id);
+      if (!sample) return;
       setForm({
-        title: "Session validation crashes when store is None",
-        description: "Requests with a valid JWT token crash during middleware validation because SessionManager.store is None.",
-        error_message: "'NoneType' object has no attribute 'get'",
-        exception_type: "AttributeError",
-        stack_trace:
-          'Traceback (most recent call last):\n  File "api/middleware.py", line 10, in auth_required\n    if not token or not session_manager.validate_session_token(token):\n  File "auth/session.py", line 28, in validate_session_token\n    return self.store.get(payload["user_id"]) is not None\nAttributeError: \'NoneType\' object has no attribute \'get\'',
-        expected_behavior: "validate_session_token should look up user_id in a configured session store or handle an uninitialized store gracefully.",
-        actual_behavior: "Raises AttributeError on self.store.get.",
-        additional_context: "Triggered in auth_required middleware.",
+        title: sample.title,
+        description: sample.description,
+        error_message: sample.error_message,
+        exception_type: sample.exception_type,
+        stack_trace: sample.stack_trace,
+        expected_behavior: sample.expected_behavior,
+        actual_behavior: sample.actual_behavior,
+        additional_context: sample.additional_context,
       });
+      setParsedPreview(null);
     };
 
     const confTone = (label) => {
@@ -124,13 +227,19 @@ window.CodeLens = window.CodeLens || {};
                 <h2 className="text-base font-semibold text-slate-100">Bug Report Analyzer</h2>
                 <p className="text-xs text-slate-400">Active repo: <span className="font-mono text-indigo-300">{activeRepo.name}</span></p>
               </div>
-              <button
-                type="button"
-                onClick={fillSampleInput}
-                className="text-[11px] font-mono px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-              >
-                Fill Sample Input
-              </button>
+              {samples.length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => fillSampleInput(e.target.value)}
+                  aria-label="Load a sample bug report"
+                  className="text-[11px] font-mono w-40 shrink-0 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
+                >
+                  <option value="">Load sample bug…</option>
+                  {samples.map((sample) => (
+                    <option key={sample.id} value={sample.id}>{sample.title}</option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -139,6 +248,7 @@ window.CodeLens = window.CodeLens || {};
                 <input
                   type="text"
                   value={form.title}
+                  maxLength={200}
                   onChange={(e) => updateField("title", e.target.value)}
                   placeholder="Short summary of the failure"
                   className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -150,6 +260,7 @@ window.CodeLens = window.CodeLens || {};
                 <textarea
                   rows="3"
                   value={form.description}
+                  maxLength={20000}
                   onChange={(e) => updateField("description", e.target.value)}
                   placeholder="Describe what failed, affected workflow, or symptoms..."
                   className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -162,6 +273,7 @@ window.CodeLens = window.CodeLens || {};
                   <input
                     type="text"
                     value={form.exception_type}
+                  maxLength={200}
                     onChange={(e) => updateField("exception_type", e.target.value)}
                     placeholder="e.g. AttributeError, TypeError"
                     className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -172,6 +284,7 @@ window.CodeLens = window.CodeLens || {};
                   <input
                     type="text"
                     value={form.error_message}
+                  maxLength={8000}
                     onChange={(e) => updateField("error_message", e.target.value)}
                     placeholder="e.g. 'NoneType' object has no attribute 'get'"
                     className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -184,6 +297,7 @@ window.CodeLens = window.CodeLens || {};
                 <textarea
                   rows="5"
                   value={form.stack_trace}
+                  maxLength={100000}
                   onChange={(e) => updateField("stack_trace", e.target.value)}
                   placeholder="Paste Python, JavaScript/TypeScript, Java, or Go stack trace..."
                   className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -196,6 +310,7 @@ window.CodeLens = window.CodeLens || {};
                   <textarea
                     rows="2"
                     value={form.expected_behavior}
+                  maxLength={8000}
                     onChange={(e) => updateField("expected_behavior", e.target.value)}
                     placeholder="What should happen?"
                     className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -206,6 +321,7 @@ window.CodeLens = window.CodeLens || {};
                   <textarea
                     rows="2"
                     value={form.actual_behavior}
+                  maxLength={8000}
                     onChange={(e) => updateField("actual_behavior", e.target.value)}
                     placeholder="What actually happened?"
                     className="mt-1 w-full rounded-lg bg-[#090e1a] border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -291,6 +407,8 @@ window.CodeLens = window.CodeLens || {};
             />
           ) : (
             <div className="space-y-4">
+              <LocationHero report={report} confTone={confTone} />
+
               {/* Pipeline Stages */}
               {report.stages && (
                 <div className="panel-card rounded-xl p-4 flex flex-wrap items-center gap-2">
@@ -305,60 +423,25 @@ window.CodeLens = window.CodeLens || {};
               <div className="panel-card rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                   <h3 className="text-sm font-semibold text-slate-100">A. Bug Overview &amp; B. Error Interpretation</h3>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={(report.ai_explanation ?? report.llm_used) ? "emerald" : "slate"}>
-                      {(report.ai_explanation ?? report.llm_used) ? "Explained with Evidence" : "Evidence Ranking Only"}
-                    </Badge>
-                    {report.confidence_label && (
-                      <Badge tone={confTone(report.confidence_label)}>
-                        Confidence: {report.confidence_label} ({typeof report.confidence === "number" ? `${(report.confidence * 100).toFixed(0)}%` : "N/A"})
-                      </Badge>
-                    )}
-                  </div>
                 </div>
                 <div className="space-y-2 text-xs md:text-sm">
                   <div><span className="font-semibold text-slate-300">Summary: </span><span className="text-slate-200">{report.bug_summary}</span></div>
                   <div><span className="font-semibold text-slate-300">Error Interpretation: </span><span className="text-slate-300">{report.error_interpretation}</span></div>
                   {report.enriched_query && (
-                    <div className="p-3 rounded-lg bg-[#090e1a] border border-slate-800">
-                      <div className="text-[11px] font-mono text-slate-400 mb-1">Enriched Retrieval Query:</div>
-                      <pre className="text-[11px] font-mono text-indigo-300 whitespace-pre-wrap">{report.enriched_query}</pre>
-                    </div>
+                    <details className="p-3 rounded-lg bg-[#090e1a] border border-slate-800">
+                      <summary className="text-[11px] font-mono text-slate-400 cursor-pointer">Enriched retrieval query</summary>
+                      <pre className="mt-2 text-[11px] font-mono text-indigo-300 whitespace-pre-wrap">{report.enriched_query}</pre>
+                    </details>
                   )}
                 </div>
               </div>
 
               {/* C. Probable Bug Location */}
               <div className="panel-card rounded-xl p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-slate-100">C. Probable Bug Location</h3>
-                {report.most_likely_file ? (
-                  <div className="p-4 rounded-lg bg-indigo-500/10 border border-indigo-500/30 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <div className="text-slate-400">File</div>
-                      <div className="font-mono font-semibold text-slate-100 mt-0.5 break-all">{report.most_likely_file}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Function / Class</div>
-                      <div className="font-mono font-semibold text-indigo-300 mt-0.5">{report.most_likely_symbol_path || report.most_likely_symbol || "—"}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Line Range</div>
-                      <div className="font-mono font-semibold text-slate-100 mt-0.5">{report.start_line}–{report.end_line}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Ranking / Confidence</div>
-                      <div className="font-mono font-semibold text-emerald-300 mt-0.5">
-                        score {typeof report.ranking_score === "number" ? report.ranking_score.toFixed(3) : "—"} / conf {typeof report.confidence === "number" ? report.confidence.toFixed(3) : "—"}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-xs text-slate-400">No repository location could be matched.</div>
-                )}
-
+                <h3 className="text-sm font-semibold text-slate-100">C. Candidate Locations Compared</h3>
                 {report.locations && report.locations.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-xs font-medium text-slate-400">Explainable Ranking Signals (Top Candidates)</div>
+                    <div className="text-xs font-medium text-slate-400">Raw signal values (0–1) for the top candidates</div>
                     <div className="space-y-2">
                       {report.locations.slice(0, 4).map((loc, idx) => (
                         <div key={idx} className="p-3 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
