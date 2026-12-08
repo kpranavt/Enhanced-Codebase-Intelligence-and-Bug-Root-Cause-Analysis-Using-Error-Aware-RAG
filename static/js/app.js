@@ -8,6 +8,14 @@ window.CodeLens = window.CodeLens || {};
   const { CodeExplorerView, ArchitectureView } = ns.viewsExplore;
   const { EvaluationView, SettingsView } = ns.viewsEval;
 
+  function readTheme() {
+    try {
+      return localStorage.getItem("codelens_theme") === "light" ? "light" : "dark";
+    } catch (_) {
+      return "dark";
+    }
+  }
+
   const NAV_ITEMS = [
     { id: "dashboard", group: "Workflow", icon: "◧", label: "Dashboard", desc: "Overview of your repositories and recent activity." },
     { id: "repos", group: "Workflow", icon: "▤", label: "Repositories", desc: "Add a repository, then index it so it can be searched." },
@@ -23,6 +31,8 @@ window.CodeLens = window.CodeLens || {};
   function App() {
     const [page, setPage] = useState("dashboard");
     const [mobileNav, setMobileNav] = useState(false);
+    const [theme, setTheme] = useState(readTheme);
+    const [repoInitialTab, setRepoInitialTab] = useState("local");
     const [dashboard, setDashboard] = useState(null);
     const [repos, setRepos] = useState([]);
     const [activeRepoId, setActiveRepoId] = useState(() => localStorage.getItem("codelens_active_repo") || "");
@@ -51,6 +61,17 @@ window.CodeLens = window.CodeLens || {};
       refreshData();
     }, []);
 
+    useEffect(() => {
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem("codelens_theme", theme); } catch (_) {}
+      const highlightTheme = document.getElementById("highlight-theme");
+      if (highlightTheme) {
+        highlightTheme.href = theme === "light"
+          ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"
+          : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css";
+      }
+    }, [theme]);
+
     const handleSelectRepo = (id) => {
       setActiveRepoId(id);
       localStorage.setItem("codelens_active_repo", id);
@@ -58,26 +79,27 @@ window.CodeLens = window.CodeLens || {};
 
     const activeRepo = repos.find((r) => r.id === activeRepoId) || null;
 
-    const navigate = (target) => {
+    const navigate = (target, repoTab = "local") => {
       setPage(target);
       setMobileNav(false);
+      if (target === "repos") setRepoInitialTab(repoTab);
       if (target === "dashboard" || target === "repos") {
         refreshData();
       }
     };
 
     return (
-      <div className="min-h-screen flex bg-[#070b14] text-slate-100">
+      <div className="min-h-screen flex app-shell bg-[#070b14] text-slate-100">
         {/* Sidebar */}
         <aside className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#0b1120] border-r border-slate-800/90 flex flex-col transform transition-transform duration-200 lg:static lg:translate-x-0 ${mobileNav ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="p-5 border-b border-slate-800/80">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-mono text-xs font-bold text-white shadow">
-                CR
+              <div className="brand-mark" aria-label="RV College of Engineering">
+                <img src="/static/images/rvce-logo.png" alt="RV College of Engineering logo" />
               </div>
               <div>
-                <div className="text-sm font-bold text-slate-50 tracking-tight">CodeLens RAG</div>
-                <div className="text-[10px] font-mono text-slate-400">Structure-Aware Diagnosis</div>
+                <div className="text-sm font-bold text-slate-50 tracking-tight">CodeLens</div>
+                <div className="brand-subtitle text-[10px] font-medium text-slate-400">Engineering Intelligence Platform</div>
               </div>
             </div>
           </div>
@@ -133,7 +155,7 @@ window.CodeLens = window.CodeLens || {};
 
         {/* Main Workspace */}
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-14 border-b border-slate-800/90 bg-[#0b1120]/80 backdrop-blur px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <header className="app-header h-14 border-b border-slate-800/90 bg-[#0b1120]/80 backdrop-blur px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setMobileNav(!mobileNav)}
@@ -153,6 +175,15 @@ window.CodeLens = window.CodeLens || {};
               )}
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")}
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                aria-pressed={theme === "light"}
+                className="theme-toggle px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+              >
+                {theme === "dark" ? "☼ Light" : "☾ Dark"}
+              </button>
               <button
                 onClick={() => navigate("bugs")}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-500/30 transition"
@@ -184,6 +215,7 @@ window.CodeLens = window.CodeLens || {};
                 activeRepoId={activeRepoId}
                 onSelectRepo={handleSelectRepo}
                 onRefresh={refreshData}
+                initialTab={repoInitialTab}
               />
             )}
             {page === "chat" && <ChatView activeRepo={activeRepo} onNavigate={navigate} />}

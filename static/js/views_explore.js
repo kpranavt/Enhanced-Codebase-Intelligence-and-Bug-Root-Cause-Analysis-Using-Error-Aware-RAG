@@ -12,7 +12,9 @@ window.CodeLens = window.CodeLens || {};
     const [selectedPath, setSelectedPath] = useState(null);
     const [fileData, setFileData] = useState(null);
     const [highlightRange, setHighlightRange] = useState(null);
+    const [activeSymbol, setActiveSymbol] = useState(null);
     const [deps, setDeps] = useState(null);
+    const viewerRef = React.useRef(null);
     const [error, setError] = useState(null);
 
     useEffect(() => {
@@ -41,6 +43,16 @@ window.CodeLens = window.CodeLens || {};
       }).catch((e) => setError(e.message));
     }, [activeRepo && activeRepo.id, selectedPath]);
 
+    // Bring the selected symbol into view once its file is loaded.
+    useEffect(() => {
+      if (!highlightRange || !fileData || fileData.path !== selectedPath || !viewerRef.current) return;
+      const row = viewerRef.current.querySelector(`[data-line="${highlightRange[0]}"]`);
+      if (row) {
+        const box = viewerRef.current;
+        box.scrollTo({ top: Math.max(0, row.offsetTop - 48), behavior: "smooth" });
+      }
+    }, [highlightRange, fileData, selectedPath]);
+
     if (!activeRepo || activeRepo.status !== "ready") {
       return (
         <EmptyState
@@ -56,8 +68,9 @@ window.CodeLens = window.CodeLens || {};
     }
 
     const inspectSymbol = async (sym) => {
-      setSelectedPath(sym.file_path);
+      setSelectedPath(sym.file_path || selectedPath);
       setHighlightRange([sym.start_line, sym.end_line]);
+      setActiveSymbol(sym.symbol_path || sym.symbol_name);
       try {
         const d = await ns.api.dependencies(activeRepo.id, sym.symbol_name);
         setDeps(d.matches || []);
@@ -91,6 +104,8 @@ window.CodeLens = window.CodeLens || {};
                   onClick={() => {
                     setSelectedPath(f.path);
                     setHighlightRange(null);
+                    setActiveSymbol(null);
+                    setDeps(null);
                   }}
                   className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-mono transition flex items-center justify-between gap-2 ${
                     selectedPath === f.path
@@ -119,7 +134,12 @@ window.CodeLens = window.CodeLens || {};
                 <button
                   key={`${s.symbol_path}-${idx}`}
                   onClick={() => inspectSymbol(s)}
-                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs hover:bg-slate-800/80 border border-transparent hover:border-slate-700 transition"
+                  aria-pressed={activeSymbol === s.symbol_path}
+                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition border ${
+                    activeSymbol === s.symbol_path
+                      ? "bg-indigo-600/20 border-indigo-500/40"
+                      : "border-transparent hover:bg-slate-800/80 hover:border-slate-700"
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-indigo-300 truncate">{s.symbol_path}</span>
@@ -151,28 +171,50 @@ window.CodeLens = window.CodeLens || {};
                   {fileData.stale && <Badge tone="amber">Modified since last index</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(fileData.symbols || []).map((sym, i) => (
+                  {(fileData.symbols || []).map((sym, i) => {
+                    const isActive = highlightRange && highlightRange[0] === sym.start_line && highlightRange[1] === sym.end_line;
+                    return (
                     <button
                       key={i}
-                      onClick={() => inspectSymbol(sym)}
-                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-indigo-300"
+                      onClick={() => inspectSymbol({ ...sym, file_path: sym.file_path || fileData.path })}
+                      aria-pressed={!!isActive}
+                      title={`Jump to lines ${sym.start_line}–${sym.end_line}`}
+                      className={`symbol-chip px-2 py-0.5 rounded border text-[11px] font-mono transition ${
+                        isActive
+                          ? "symbol-chip-active bg-indigo-600 border-indigo-500 text-white"
+                          : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
+                      }`}
                     >
                       {sym.symbol_name} ({sym.start_line})
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="bg-[#070b14] max-h-[520px] overflow-auto font-mono text-xs">
+              {highlightRange && (
+                <div className="px-4 py-2 border-b border-slate-800 bg-indigo-500/10 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-indigo-200">
+                    Showing <span className="font-mono font-semibold">{activeSymbol}</span> · lines {highlightRange[0]}–{highlightRange[1]}
+                    {deps && deps.length > 0 && <span className="text-slate-400"> · call graph below</span>}
+                  </span>
+                  <button
+                    onClick={() => { setHighlightRange(null); setActiveSymbol(null); setDeps(null); }}
+                    className="px-2 py-0.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+              <div ref={viewerRef} className="relative bg-[#070b14] max-h-[520px] overflow-auto font-mono text-xs">
                 {lines.map((line, i) => {
                   const lineNum = i + 1;
                   const highlighted = highlightRange && lineNum >= highlightRange[0] && lineNum <= highlightRange[1];
                   return (
                     <div
                       key={lineNum}
-                      className={`flex code-viewer-line px-3 py-0.5 ${
-                        highlighted ? "bg-indigo-500/15 border-l-2 border-indigo-400" : ""
-                      }`}
+                      data-line={lineNum}
+                      className={`flex code-viewer-line px-3 py-0.5 ${highlighted ? "code-line-highlight" : "border-l-2 border-transparent"}`}
                     >
                       <span className="w-12 shrink-0 select-none text-slate-600 text-right pr-4">{lineNum}</span>
                       <pre className="m-0 whitespace-pre text-slate-200">{line || " "}</pre>

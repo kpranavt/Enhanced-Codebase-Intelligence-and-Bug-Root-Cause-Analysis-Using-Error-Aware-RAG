@@ -17,51 +17,76 @@ window.CodeLens = window.CodeLens || {};
     const activity = (dashboard && dashboard.recent_activity) || [];
 
     const stats = [
-      { label: "Indexed Repositories", value: `${totals.ready} / ${totals.repositories}`, tone: "indigo" },
-      { label: "Files Indexed", value: totals.files, tone: "sky" },
-      { label: "Functions Indexed", value: totals.functions, tone: "emerald" },
-      { label: "Classes Indexed", value: totals.classes, tone: "purple" },
+      { label: "Ready repositories", value: `${totals.ready} / ${totals.repositories}`, icon: "▤", tone: "indigo" },
+      { label: "Files indexed", value: totals.files, icon: "⌘", tone: "sky" },
+      { label: "Functions mapped", value: totals.functions, icon: "ƒ", tone: "emerald" },
+      { label: "Classes mapped", value: totals.classes, icon: "◇", tone: "purple" },
+    ];
+    const actions = [
+      { title: "Ask about your code", description: "Explore symbols, behavior, and call paths with cited answers.", label: "Open Codebase Chat", icon: "✳", tone: "indigo", target: "chat" },
+      { title: "Trace a bug", description: "Rank likely root causes from an error report and stack trace.", label: "Start bug analysis", icon: "⌁", tone: "purple", target: "bugs" },
+      { title: "Upload a repository", description: "Import a ZIP archive and index its source code.", label: "Choose ZIP file", icon: "↑", tone: "sky", target: "repos", tab: "zip" },
+      { title: "See the architecture", description: "Browse files, symbols, and their likely relationships.", label: "Open architecture", icon: "⬡", tone: "emerald", target: "architecture" },
     ];
 
     return (
-      <div className="space-y-6">
-        <div className="panel-card rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <Badge tone="indigo">Structure-Aware RAG</Badge>
-              <Badge tone="purple">Error-Aware Bug Root-Cause Analysis</Badge>
+      <div className="dashboard-layout space-y-7">
+        <section className="dashboard-hero relative overflow-hidden rounded-2xl p-6 md:p-8">
+          <div className="hero-glow hero-glow-one" />
+          <div className="hero-glow hero-glow-two" />
+          <div className="relative z-10 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 mb-5">
+              <span className="hero-eyebrow"><span className="status-dot" /> CODELENS WORKSPACE</span>
             </div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-50 tracking-tight">
-              Enhanced Codebase Intelligence &amp; Bug Root-Cause Analysis
+            <h1 className="text-2xl md:text-4xl font-bold text-slate-50 tracking-tight leading-tight">
+              Understand your codebase.<br className="hidden md:block" /> Trace bugs to evidence.
             </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Parse software repositories into Tree-sitter AST units, map static call graphs, query code with hybrid semantic + BM25 retrieval, and diagnose bugs from stack traces and error messages with explainable, citation-backed reports.
+            <p className="mt-4 text-sm md:text-base text-slate-400 leading-relaxed max-w-2xl">
+              Search code by meaning and symbols, inspect how components connect, and investigate errors with ranked, citation-backed evidence.
             </p>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button onClick={() => onNavigate("chat")} className="hero-primary px-4 py-2.5 rounded-lg text-sm font-semibold text-white transition">
+                <span aria-hidden="true">✳</span> Ask AI about this repo <span aria-hidden="true">→</span>
+              </button>
+              <button onClick={() => onNavigate("bugs")} className="hero-secondary px-4 py-2.5 rounded-lg text-sm font-semibold transition">
+                Analyze a bug
+              </button>
+              {activeRepo && <span className="hero-repo-state"><span className="status-dot" /> {activeRepo.status === "ready" ? "Repository ready" : activeRepo.status}</span>}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2.5">
-            <button onClick={() => onNavigate("chat")} className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
-              Ask AI
-            </button>
-            <button onClick={() => onNavigate("bugs")} className="px-4 py-2 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition">
-              Analyze Bug
-            </button>
-            <button onClick={() => onNavigate("repos")} className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
-              Index Repository
-            </button>
-            <button onClick={() => onNavigate("architecture")} className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
-              View Architecture
-            </button>
-          </div>
-        </div>
+        </section>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <section aria-label="Repository statistics" className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
           {stats.map((s) => (
-            <div key={s.label} className="panel-card rounded-xl p-4">
-              <div className="text-xs text-slate-400">{s.label}</div>
-              <div className="text-2xl font-bold text-slate-50 font-mono mt-1">{s.value}</div>
+            <div key={s.label} className="stat-card panel-card rounded-xl p-4 md:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs md:text-sm text-slate-400">{s.label}</div>
+                <span className={`stat-icon stat-${s.tone}`} aria-hidden="true">{s.icon}</span>
+              </div>
+              <div className="text-2xl md:text-3xl font-bold text-slate-50 font-mono mt-3">{s.value}</div>
             </div>
           ))}
-        </div>
+        </section>
+
+        <section aria-labelledby="quick-actions-title" className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="section-kicker">GET STARTED</div>
+              <h2 id="quick-actions-title" className="text-lg font-semibold text-slate-100 mt-1">What would you like to do?</h2>
+            </div>
+            <button onClick={() => onNavigate("repos")} className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition">Manage repositories →</button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
+            {actions.map((action) => (
+              <button key={action.title} onClick={() => onNavigate(action.target, action.tab)} className={`action-card action-${action.tone} text-left rounded-xl p-4 md:p-5 transition group`}>
+                <span className="action-icon" aria-hidden="true">{action.icon}</span>
+                <span className="block mt-4 text-sm font-semibold text-slate-100">{action.title}</span>
+                <span className="block mt-1.5 text-xs leading-relaxed text-slate-400 min-h-10">{action.description}</span>
+                <span className="action-link mt-4 inline-flex items-center gap-2 text-xs font-semibold">{action.label}<span className="transition-transform group-hover:translate-x-1">→</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         {repos.length === 0 ? (
           <EmptyState
@@ -137,8 +162,8 @@ window.CodeLens = window.CodeLens || {};
     );
   }
 
-  function RepositoriesView({ repos, activeRepoId, onSelectRepo, onRefresh }) {
-    const [tab, setTab] = useState("local");
+  function RepositoriesView({ repos, activeRepoId, onSelectRepo, onRefresh, initialTab = "local" }) {
+    const [tab, setTab] = useState(initialTab);
     const [localPath, setLocalPath] = useState("./examples/sample_repo");
     const [localName, setLocalName] = useState("");
     const [gitUrl, setGitUrl] = useState("");
